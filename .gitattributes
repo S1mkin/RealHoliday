@@ -1,0 +1,12 @@
+*.pas text eol=crlf
+*.dpr text eol=crlf
+*.dproj text eol=crlf
+*.ini text eol=crlf
+*.txt text eol=crlf
+*.md text eol=crlf
+*.ps1 text eol=crlf
+
+*.ico binary
+*.res binary
+*.dfm binary
+*.vlb binary

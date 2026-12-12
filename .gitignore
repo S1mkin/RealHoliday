@@ -1,5 +1,14 @@
-gitignore
-Delete
-__history
-Debug
+# Delphi IDE and compiler output
+__history/
+Debug/
 *.~*
+*.dproj.local
+*.identcache
+*.vlb
+
+# Build output
+*.dcu
+*.exe
+*.dll
+*.bpl
+*.dcp
