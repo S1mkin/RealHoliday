@@ -19,6 +19,9 @@ internal sealed class MainWindow : Window
     private readonly Border _bottomPanel;
     private readonly TextBlock _link;
     private readonly Button[] _fontButtons;
+    private readonly TextBlock _periodLabel;
+    private readonly StackPanel _periodRow;
+    private bool _onlyToday;
     private WindowSettings _settings;
     private DateOnly _shownDate;
     private IReadOnlyList<DayGroup> _groups = [];
@@ -49,6 +52,27 @@ internal sealed class MainWindow : Window
         };
         _link = CreateLink();
 
+        _periodLabel = new TextBlock { Text = "Ближайшие", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var period = new ComboBox
+        {
+            FontSize = 13,
+            ItemsSource = UpcomingEvents.DayChoices.Select(RussianText.Days).ToList(),
+            SelectedIndex = IndexOfDays(_settings.Days),
+        };
+        ToolTip.SetTip(period, "Сколько дней вперёд показывать");
+        period.SelectionChanged += (_, _) =>
+        {
+            if (period.SelectedIndex >= 0)
+                ChangeDays(UpcomingEvents.DayChoices[period.SelectedIndex]);
+        };
+        _periodRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(14, 12, 14, 0),
+            Children = { _periodLabel, period },
+        };
+
         _fontButtons =
         [
             FontButton("A−", "Уменьшить шрифт (Ctrl+−)", () => ChangeFont(_settings.WithSmallerFont())),
@@ -75,6 +99,7 @@ internal sealed class MainWindow : Window
         bottom.Children.Add(_link);
         _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
 
+        DockPanel.SetDock(_periodRow, Dock.Top);
         DockPanel.SetDock(_bottomPanel, Dock.Bottom);
         // Предупреждения вне прокрутки: длинный список не должен их прятать.
         DockPanel.SetDock(_messagesPanel, Dock.Bottom);
@@ -82,6 +107,7 @@ internal sealed class MainWindow : Window
         {
             Children =
             {
+                _periodRow,
                 _bottomPanel,
                 _messagesPanel,
                 new ScrollViewer { Content = _cards },
@@ -125,7 +151,10 @@ internal sealed class MainWindow : Window
         _shownDate = Today;
         Title = RussianText.TodayTitle(_shownDate);
         var load = new HolidayLoader(new PhysicalFileReader()).Load(AppContext.BaseDirectory);
-        _groups = UpcomingEvents.Select(load.Events, _shownDate, load.ShowOnlyToday);
+        _onlyToday = load.ShowOnlyToday;
+        // В режиме «только сегодня» из option.ini период не действует.
+        _periodRow.IsVisible = !_onlyToday;
+        _groups = UpcomingEvents.Select(load.Events, _shownDate, _onlyToday, _settings.Days);
         _messages.Text = string.Join('\n', load.Messages.Select(m => m.Text));
         _messagesPanel.IsVisible = load.Messages.Count > 0;
         RenderCards();
@@ -141,6 +170,7 @@ internal sealed class MainWindow : Window
         _messagesPanel.Background = _palette.WarningBackground;
         _messages.Foreground = _palette.WarningText;
         _link.Foreground = _palette.Accent;
+        _periodLabel.Foreground = _palette.SecondaryText;
     }
 
     private void RenderCards()
@@ -151,7 +181,7 @@ internal sealed class MainWindow : Window
             _cards.Children.Add(Card(isToday: false,
                 new TextBlock
                 {
-                    Text = RussianText.NoUpcomingEvents,
+                    Text = _onlyToday ? RussianText.NoEventsToday : RussianText.NoUpcomingEvents(_settings.Days),
                     FontSize = _settings.FontSize,
                     Foreground = _palette.SecondaryText,
                     TextAlignment = TextAlignment.Center,
@@ -244,6 +274,21 @@ internal sealed class MainWindow : Window
     {
         _fontButtons[0].IsEnabled = _settings.FontSize > WindowSettings.MinFontSize;
         _fontButtons[1].IsEnabled = _settings.FontSize < WindowSettings.MaxFontSize;
+    }
+
+    private static int IndexOfDays(int days)
+    {
+        var choices = UpcomingEvents.DayChoices.ToList();
+        var index = choices.IndexOf(days);
+        return index >= 0 ? index : choices.IndexOf(UpcomingEvents.DefaultDays);
+    }
+
+    private void ChangeDays(int days)
+    {
+        if (days == _settings.Days)
+            return;
+        _settings = _settings with { Days = days };
+        Reload();
     }
 
     private void ChangeFont(WindowSettings settings)

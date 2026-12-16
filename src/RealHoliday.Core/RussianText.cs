@@ -47,18 +47,39 @@ public static class RussianText
         _ => "воскресенье",
     };
 
-    /// <summary>Заголовок карточки даты: «Сегодня», «Завтра», «Через 3 дня», «Через 5 дней», «Через неделю».</summary>
+    public static string DaysWord(int n)
+    {
+        var mod100 = Math.Abs(n) % 100;
+        var mod10 = mod100 % 10;
+        if (mod100 is >= 11 and <= 14)
+            return "дней";
+        return mod10 switch
+        {
+            1 => "день",
+            >= 2 and <= 4 => "дня",
+            _ => "дней",
+        };
+    }
+
+    /// <summary>«3 дня», «7 дней», «21 день».</summary>
+    public static string Days(int n) => $"{n} {DaysWord(n)}";
+
+    // «неделю» для 7, иначе «N дней» — продолжение для «через …».
+    private static string Distance(int offset) => offset == 7 ? "неделю" : Days(offset);
+
+    /// <summary>Заголовок карточки даты: «Сегодня», «Завтра», «Через 3 дня», «Через неделю», «Через 21 день».</summary>
     public static string RelativeDay(int offset) => offset switch
     {
         0 => "Сегодня",
         1 => "Завтра",
-        7 => "Через неделю",
-        >= 2 and <= 4 => $"Через {offset} дня",
-        _ => $"Через {offset} дней",
+        _ => $"Через {Distance(offset)}",
     };
 
     /// <summary>Пустое состояние окна новой версии (в текстовом выводе — <see cref="ReportFormatter.NoEvents"/>).</summary>
-    public const string NoUpcomingEvents = "Нет событий на ближайшие 7 дней";
+    public static string NoUpcomingEvents(int days) => $"Нет событий на ближайшие {Days(days)}";
+
+    /// <summary>Пустое состояние в режиме «только сегодня» (<c>_show_holidays_only_today</c>).</summary>
+    public const string NoEventsToday = "Сегодня событий нет";
 
     /// <summary>Подпись даты в карточке: «суббота, 19 декабря».</summary>
     public static string DateCaption(DateOnly date) =>
@@ -76,12 +97,6 @@ public static class RussianText
             case 0: return "СЕГОДНЯ";
             case 1: return "ЗАВТРА";
         }
-        var distance = offset switch
-        {
-            7 => "через неделю",
-            >= 2 and <= 4 => $"через {offset} дня",
-            _ => $"через {offset} дней",
-        };
-        return $"{WeekdayAccusative(date.DayOfWeek)} {date.Day} {MonthGenitive(date.Month)}, {distance}";
+        return $"{WeekdayAccusative(date.DayOfWeek)} {date.Day} {MonthGenitive(date.Month)}, через {Distance(offset)}";
     }
 }

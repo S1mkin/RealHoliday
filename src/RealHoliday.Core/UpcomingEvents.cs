@@ -8,17 +8,23 @@ public sealed record ShownEvent(EventRecord Record, int? Age);
 /// <param name="Offset">Сколько дней от сегодня: 0 — сегодня, 7 — через неделю.</param>
 public sealed record DayGroup(DateOnly Date, int Offset, IReadOnlyList<ShownEvent> Events);
 
-/// <summary>Выбор событий на сегодня и 7 следующих дней (docs/SPEC.md, раздел 2).</summary>
+/// <summary>Выбор событий на сегодня и N следующих дней (docs/SPEC.md, раздел 2).</summary>
 public static class UpcomingEvents
 {
-    public const int WindowDays = 8;
+    /// <summary>Сколько дней после сегодняшнего показывается по умолчанию (как в legacy).</summary>
+    public const int DefaultDays = 7;
 
-    public static IReadOnlyList<DayGroup> Select(IEnumerable<EventRecord> records, DateOnly today, bool onlyToday = false)
+    /// <summary>Периоды, из которых выбирает пользователь.</summary>
+    public static IReadOnlyList<int> DayChoices { get; } = [3, 7, 14, 30];
+
+    /// <param name="days">Сколько дней после сегодняшнего: при 7 показываются 8 дат, сегодня и неделя вперёд.</param>
+    public static IReadOnlyList<DayGroup> Select(IEnumerable<EventRecord> records, DateOnly today, bool onlyToday = false, int days = DefaultDays)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(days);
         var list = records as IReadOnlyList<EventRecord> ?? records.ToList();
         var groups = new List<DayGroup>();
-        var days = onlyToday ? 1 : WindowDays;
-        for (var offset = 0; offset < days; offset++)
+        var last = onlyToday ? 0 : days;
+        for (var offset = 0; offset <= last; offset++)
         {
             var date = today.AddDays(offset);
             var shown = list

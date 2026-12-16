@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace RealHoliday.Core;
 
-/// <summary>Положение и размер окна, размер шрифта (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
-public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize)
+/// <summary>Положение и размер окна, размер шрифта, период показа (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
+public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays)
 {
     public const int DefaultFontSize = 16;
     public const int MinFontSize = 8;
@@ -34,7 +34,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
                 GetInt(root, "top"),
                 ValidSize(GetDouble(root, "width")),
                 ValidSize(GetDouble(root, "height")),
-                ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize));
+                ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize),
+                ValidDays(GetInt(root, "days")));
         }
         catch (JsonException)
         {
@@ -53,6 +54,7 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             if (Width is { } width) writer.WriteNumber("width", width);
             if (Height is { } height) writer.WriteNumber("height", height);
             writer.WriteNumber("fontSize", FontSize);
+            writer.WriteNumber("days", Days);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -94,4 +96,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
 
     private static double? ValidSize(double? size) =>
         size is { } s && double.IsFinite(s) && s > 0 ? Math.Max(s, MinWindowSize) : null;
+
+    // Только периоды из списка выбора: иначе выпадающий список не сможет его показать.
+    private static int ValidDays(int? days) =>
+        days is { } d && UpcomingEvents.DayChoices.Contains(d) ? d : UpcomingEvents.DefaultDays;
 }

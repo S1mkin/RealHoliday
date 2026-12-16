@@ -8,6 +8,8 @@ public class UiModelTests
     [Theory]
     [InlineData(0, "Сегодня"), InlineData(1, "Завтра"), InlineData(2, "Через 2 дня"), InlineData(4, "Через 4 дня")]
     [InlineData(5, "Через 5 дней"), InlineData(6, "Через 6 дней"), InlineData(7, "Через неделю")]
+    [InlineData(11, "Через 11 дней"), InlineData(14, "Через 14 дней"), InlineData(21, "Через 21 день")]
+    [InlineData(22, "Через 22 дня"), InlineData(30, "Через 30 дней")]
     public void RelativeDay(int offset, string expected) => Assert.Equal(expected, RussianText.RelativeDay(offset));
 
     [Theory]
@@ -16,9 +18,40 @@ public class UiModelTests
     public void DateCaption(int year, int month, int day, string expected) =>
         Assert.Equal(expected, RussianText.DateCaption(new DateOnly(year, month, day)));
 
+    [Theory]
+    [InlineData(3, "Нет событий на ближайшие 3 дня"), InlineData(7, "Нет событий на ближайшие 7 дней")]
+    [InlineData(14, "Нет событий на ближайшие 14 дней"), InlineData(30, "Нет событий на ближайшие 30 дней")]
+    public void NoUpcomingEventsText(int days, string expected) =>
+        Assert.Equal(expected, RussianText.NoUpcomingEvents(days));
+
     [Fact]
-    public void NoUpcomingEventsText() =>
-        Assert.Equal("Нет событий на ближайшие 7 дней", RussianText.NoUpcomingEvents);
+    public void DayChoicesAreReadable() =>
+        Assert.Equal(["3 дня", "7 дней", "14 дней", "30 дней"], UpcomingEvents.DayChoices.Select(RussianText.Days));
+
+    [Theory]
+    [InlineData(3, 4), InlineData(7, 8), InlineData(14, 15), InlineData(30, 31)]
+    public void WindowCoversTodayAndNDays(int days, int dates)
+    {
+        var today = new DateOnly(2026, 12, 16);
+        // По событию на каждую дату с запасом: в окно попадают ровно days + 1 дат.
+        var records = Enumerable.Range(0, 40)
+            .Select(i => today.AddDays(i))
+            .Select((d, i) => new EventRecord(d.Day, d.Month, null, $"Событие {i}", "test", i + 1))
+            .ToList();
+        var groups = UpcomingEvents.Select(records, today, days: days);
+        Assert.Equal(dates, groups.Count);
+        Assert.Equal(days, groups[^1].Offset);
+        Assert.Equal(today.AddDays(days), groups[^1].Date);
+    }
+
+    [Fact]
+    public void OnlyTodayIgnoresPeriod()
+    {
+        var today = new DateOnly(2026, 12, 16);
+        var records = new[] { new EventRecord(16, 12, null, "Сегодня", "t", 1), new EventRecord(20, 12, null, "Позже", "t", 2) };
+        var groups = UpcomingEvents.Select(records, today, onlyToday: true, days: 30);
+        Assert.Equal(0, Assert.Single(groups).Offset);
+    }
 
     [Fact]
     public void TodayTitle() =>
@@ -27,7 +60,7 @@ public class UiModelTests
     [Fact]
     public void SettingsRoundTrip()
     {
-        var settings = new WindowSettings(-1200, 40, 500.5, 600, 20);
+        var settings = new WindowSettings(-1200, 40, 500.5, 600, 20, 30);
         Assert.Equal(settings, WindowSettings.Parse(settings.ToJson()));
     }
 
@@ -45,6 +78,16 @@ public class UiModelTests
         var settings = WindowSettings.Parse("""{"left": 10, "top": "x", "width": -5, "height": 100, "fontSize": 99}""");
         Assert.Equal(new WindowSettings(10, null, null, WindowSettings.MinWindowSize, WindowSettings.MaxFontSize), settings);
     }
+
+
+    [Theory]
+    [InlineData("""{"days": 14}""", 14)]
+    [InlineData("""{"days": 10}""", 7)] // нет в списке выбора
+    [InlineData("""{"days": -3}""", 7)]
+    [InlineData("""{"days": "30"}""", 7)]
+    [InlineData("""{"fontSize": 20}""", 7)] // файл старой версии без периода
+    public void DaysSetting(string json, int expected) =>
+        Assert.Equal(expected, WindowSettings.Parse(json).Days);
 
     [Fact]
     public void FontSizeStepsWithinLimits()
