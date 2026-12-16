@@ -37,7 +37,7 @@ internal sealed class NotificationWindow : Window
         // У ещё не показанного окна тема не определена: берём тему приложения.
         var palette = Palette.For(Application.Current?.ActualThemeVariant ?? ThemeVariant.Light);
         var hasToday = notification.Today.Count > 0;
-        Content = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette));
+        Content = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette), decorate: false);
 
         _closeTimer = new DispatcherTimer { Interval = Lifetime };
         _closeTimer.Tick += (_, _) => Close();

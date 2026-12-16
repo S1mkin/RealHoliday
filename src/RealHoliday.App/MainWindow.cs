@@ -335,29 +335,7 @@ internal sealed class MainWindow : Window
     private Border DayCard(DayGroup group)
     {
         var isToday = group.Offset == 0;
-        var fontSize = _settings.FontSize;
-
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 4) };
-        header.Children.Add(new TextBlock
-        {
-            Text = Strings.RelativeDay(group.Offset),
-            FontSize = fontSize * 1.1,
-            FontWeight = FontWeight.Bold,
-            Foreground = isToday ? _palette.TodayAccent : _palette.Accent,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var caption = new TextBlock
-        {
-            Text = Strings.DateCaption(group.Date),
-            FontSize = fontSize * 0.8,
-            Foreground = _palette.SecondaryText,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 0, 0),
-        };
-        Grid.SetColumn(caption, 1);
-        header.Children.Add(caption);
-
+        var header = CardViews.DayHeader(_palette, Strings, group.Date, group.Offset, _settings.FontSize);
         var content = new StackPanel { Spacing = 6, Children = { header } };
         foreach (var shown in group.Events)
             content.Children.Add(CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize));

@@ -2,7 +2,24 @@ namespace RealHoliday.Core;
 
 /// <summary>Событие, попавшее в окно показа.</summary>
 /// <param name="Age">Возраст (годовщина) на дату показа или null, если его не показывают.</param>
-public sealed record ShownEvent(EventRecord Record, int? Age);
+public sealed record ShownEvent(EventRecord Record, int? Age)
+{
+    /// <summary>
+    /// Годовщина (день рождения и т. п.) — у записи показывается возраст; иначе это праздник.
+    /// По этому признаку выбирается иконка события.
+    /// </summary>
+    public bool IsAnniversary => Age is not null;
+
+    /// <summary>Круглая дата — выделяется золотым бейджем.</summary>
+    public bool IsJubilee => Age is { } age && Jubilee.Is(age);
+}
+
+/// <summary>Круглые даты (docs/SPEC.md, 4.3).</summary>
+public static class Jubilee
+{
+    /// <summary>10, 20, 25, 30, 40, 50, … лет: кратные 10, а также 25 и 75 (кратные 25).</summary>
+    public static bool Is(int years) => years >= 10 && (years % 10 == 0 || years % 25 == 0);
+}
 
 /// <summary>События одной даты окна.</summary>
 /// <param name="Offset">Сколько дней от сегодня: 0 — сегодня, 7 — через неделю.</param>

@@ -24,6 +24,12 @@ public abstract class UiText
     /// <summary>«суббота, 19 декабря».</summary>
     public abstract string DateCaption(DateOnly date);
 
+    /// <summary>День недели под заголовком карточки: «суббота».</summary>
+    public abstract string Weekday(DateOnly date);
+
+    /// <summary>Месяц на листке календаря: «ДЕК».</summary>
+    public abstract string MonthShort(int month);
+
     /// <summary>Заголовок окна: «Сегодня: среда 16 декабря».</summary>
     public abstract string WindowTitle(DateOnly today);
 
@@ -95,6 +101,9 @@ internal sealed class RussianUiText : UiText
 {
     private static readonly string[] FontPresets = ["Мелкий", "Обычный", "Крупный", "Очень крупный"];
 
+    private static readonly string[] MonthsShort =
+        ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"];
+
     public override string Language => "ru";
 
     public override string RelativeDay(int offset) => offset switch
@@ -106,6 +115,9 @@ internal sealed class RussianUiText : UiText
 
     public override string DateCaption(DateOnly date) =>
         $"{RussianText.WeekdayNominative(date.DayOfWeek)}, {date.Day} {RussianText.MonthGenitive(date.Month)}";
+
+    public override string Weekday(DateOnly date) => RussianText.WeekdayNominative(date.DayOfWeek);
+    public override string MonthShort(int month) => MonthsShort[month - 1];
 
     public override string WindowTitle(DateOnly today) =>
         $"Сегодня: {RussianText.WeekdayNominative(today.DayOfWeek)} {today.Day} {RussianText.MonthGenitive(today.Month)}";
@@ -150,7 +162,8 @@ internal sealed class EnglishUiText : UiText
     public override string Language => "en";
 
     // DayOfWeek.ToString() даёт английские названия без учёта культуры.
-    private static string Weekday(DateOnly date) => date.DayOfWeek.ToString();
+    public override string Weekday(DateOnly date) => date.DayOfWeek.ToString();
+    public override string MonthShort(int month) => Months[month - 1][..3].ToUpperInvariant();
 
     private static string Plural(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 

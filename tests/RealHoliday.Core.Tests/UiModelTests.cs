@@ -24,6 +24,27 @@ public class UiModelTests
     public void NoUpcomingEventsText(int days, string expected) =>
         Assert.Equal(expected, UiText.Russian.NoUpcomingEvents(days));
 
+    [Theory]
+    [InlineData(10, true), InlineData(20, true), InlineData(25, true), InlineData(50, true), InlineData(75, true), InlineData(100, true)]
+    [InlineData(1, false), InlineData(5, false), InlineData(9, false), InlineData(15, false), InlineData(36, false), InlineData(51, false)]
+    public void Jubilee_RoundDates(int years, bool expected) => Assert.Equal(expected, Jubilee.Is(years));
+
+    /// <summary>Иконка и золотой бейдж выбираются по возрасту: с ним — годовщина, без него — праздник.</summary>
+    [Fact]
+    public void EventKind()
+    {
+        var today = new DateOnly(2026, 12, 16);
+        var records = new[]
+        {
+            new EventRecord(16, 12, null, "Праздник", "t", 1),
+            new EventRecord(16, 12, 1976, "Иван Примеров, 1976", "t", 2),
+            new EventRecord(16, 12, 1990, "Анна Образцова, 1990", "t", 3),
+        };
+        var events = UpcomingEvents.Select(records, today, onlyToday: true).Single().Events;
+        Assert.Equal([false, true, true], events.Select(e => e.IsAnniversary));
+        Assert.Equal([false, true, false], events.Select(e => e.IsJubilee));
+    }
+
     [Fact]
     public void DayChoicesAreReadable() =>
         Assert.Equal(["3 дня", "7 дней", "14 дней", "30 дней"], UpcomingEvents.DayChoices.Select(RussianText.Days));

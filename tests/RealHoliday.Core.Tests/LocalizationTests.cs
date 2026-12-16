@@ -24,6 +24,18 @@ public class LocalizationTests
         Assert.Equal("Today: Wednesday, December 16", En.WindowTitle(new DateOnly(2026, 12, 16)));
     }
 
+    /// <summary>Листок календаря и день недели в заголовке карточки.</summary>
+    [Fact]
+    public void CalendarLeafTexts()
+    {
+        Assert.Equal(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"],
+            Enumerable.Range(1, 12).Select(En.MonthShort));
+        Assert.Equal(["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"],
+            Enumerable.Range(1, 12).Select(UiText.Russian.MonthShort));
+        Assert.Equal("Saturday", En.Weekday(new DateOnly(2026, 12, 19)));
+        Assert.Equal("суббота", UiText.Russian.Weekday(new DateOnly(2026, 12, 19)));
+    }
+
     [Theory]
     [InlineData(1, "1 year"), InlineData(2, "2 years"), InlineData(21, "21 years"), InlineData(36, "36 years")]
     public void Age(int years, string expected) => Assert.Equal(expected, En.Age(years));
@@ -85,6 +97,8 @@ public class LocalizationTests
         texts.AddRange(Enumerable.Range(0, 31).Select(En.RelativeDay));
         texts.AddRange(Enumerable.Range(0, 7).Select(i => En.DateCaption(day.AddDays(i))));
         texts.AddRange(Enumerable.Range(1, 12).Select(m => En.DateCaption(new DateOnly(2026, m, 1))));
+        texts.AddRange(Enumerable.Range(1, 12).Select(En.MonthShort));
+        texts.AddRange(Enumerable.Range(0, 7).Select(i => En.Weekday(day.AddDays(i))));
         texts.AddRange(Enumerable.Range(0, WindowSettings.FontPresets.Count).Select(En.FontPresetName));
         texts.AddRange(Messages.Select(row => En.Format(row.Data.Item1)));
         Assert.All(texts, t => Assert.DoesNotMatch("[А-Яа-яЁё]", t));
