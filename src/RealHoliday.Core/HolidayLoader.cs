@@ -30,7 +30,7 @@ public sealed class HolidayLoader(IFileReader files)
             ? new Options([DefaultEventsFileName], ShowOnlyToday: false)
             : Options.Parse(TextFileDecoder.Decode(optionsBytes));
         if (optionsBytes is not null && options.Files.Count == 0)
-            messages.Add(new LoadMessage($"В {OptionsFileName} не указано ни одного файла событий"));
+            messages.Add(new LoadMessage(LoadMessageKind.NoEventFiles, OptionsFileName));
 
         var events = new List<EventRecord>();
         foreach (var file in options.Files)
@@ -50,12 +50,12 @@ public sealed class HolidayLoader(IFileReader files)
         {
             var bytes = files.TryReadAllBytes(path);
             if (bytes is null && Path.GetFileName(path) != OptionsFileName)
-                messages.Add(new LoadMessage($"Не найден файл событий: {path}"));
+                messages.Add(new LoadMessage(LoadMessageKind.FileNotFound, path));
             return bytes;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            messages.Add(new LoadMessage($"Не удалось прочитать файл {path}: {e.Message}"));
+            messages.Add(new LoadMessage(LoadMessageKind.FileReadError, path, Detail: e.Message));
             return null;
         }
     }

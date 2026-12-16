@@ -1,6 +1,8 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -18,8 +20,28 @@ internal sealed class MainWindow : Window
     private readonly Border _messagesPanel;
     private readonly SelectableTextBlock _messages;
     private readonly Border _bottomPanel;
-    private readonly TextBlock _link;
-    private readonly Button[] _fontButtons;
+    /// <summary>Тексты интерфейса на языке пользователя (docs/SPEC.md, 4.6).</summary>
+    public UiText Strings { get; }
+
+    private readonly Border _link;
+    private readonly TextBlock _linkText = new()
+    {
+        FontSize = 13,
+        FontWeight = FontWeight.Medium,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    // Значок «внешняя ссылка»: стрелка из квадрата.
+    private readonly Avalonia.Controls.Shapes.Path _linkIcon = new()
+    {
+        Data = Geometry.Parse("M7,1 L11,1 L11,5 M11,1 L5.5,6.5 M9,7.5 L9,11 L1,11 L1,3 L4.5,3"),
+        StrokeThickness = 1.4,
+        StrokeLineCap = PenLineCap.Round,
+        StrokeJoin = PenLineJoin.Round,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    private bool _linkHover;
+    private readonly Button _okButton;
+    private readonly Border _okShadow;
     private readonly TextBlock _periodLabel;
     private readonly StackPanel _periodRow;
     private readonly DispatcherTimer _notifyTimer;
@@ -43,6 +65,8 @@ internal sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         _settings = SettingsLocation.Load();
+        Strings = UiText.For(_settings.Language ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        _linkText.Text = "RealAdmin.ru";
         ApplyWindowSettings();
 
         _cards = new StackPanel { Spacing = 10, Margin = new Thickness(14, 14, 14, 10) };
@@ -57,14 +81,14 @@ internal sealed class MainWindow : Window
         };
         _link = CreateLink();
 
-        _periodLabel = new TextBlock { Text = "Ближайшие", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        _periodLabel = new TextBlock { Text = Strings.PeriodLabel, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         var period = new ComboBox
         {
             FontSize = 13,
-            ItemsSource = UpcomingEvents.DayChoices.Select(RussianText.Days).ToList(),
+            ItemsSource = UpcomingEvents.DayChoices.Select(Strings.Days).ToList(),
             SelectedIndex = IndexOfDays(_settings.Days),
         };
-        ToolTip.SetTip(period, "Сколько дней вперёд показывать");
+        ToolTip.SetTip(period, Strings.PeriodTip);
         period.SelectionChanged += (_, _) =>
         {
             if (period.SelectedIndex >= 0)
@@ -78,28 +102,52 @@ internal sealed class MainWindow : Window
             Children = { _periodLabel, period },
         };
 
-        _fontButtons =
-        [
-            FontButton("A−", "Уменьшить шрифт (Ctrl+−)", () => ChangeFont(_settings.WithSmallerFont())),
-            FontButton("A+", "Увеличить шрифт (Ctrl++)", () => ChangeFont(_settings.WithLargerFont())),
-        ];
-        var ok = new Button
+        _okButton = new Button
         {
-            Content = "ОК",
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children =
+                {
+                    new Avalonia.Controls.Shapes.Path
+                    {
+                        Data = Geometry.Parse("M1,6 L5,10 L13,1"),
+                        Stroke = Brushes.White,
+                        StrokeThickness = 2,
+                        StrokeLineCap = PenLineCap.Round,
+                        StrokeJoin = PenLineJoin.Round,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    new TextBlock { Text = Strings.Ok, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+            FontSize = 14,
             FontWeight = FontWeight.SemiBold,
-            MinWidth = 110,
+            MinWidth = 120,
+            Height = 36,
+            Padding = new Thickness(22, 0),
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             IsDefault = true,
             Classes = { "accent" },
         };
-        ToolTip.SetTip(ok, "Свернуть в трей");
-        ok.Click += (_, _) => Hide();
+        ToolTip.SetTip(_okButton, Strings.OkTip);
+        _okButton.Click += (_, _) => Hide();
+        // Мягкая цветная тень под кнопкой; цвет задаётся вместе с темой.
+        _okShadow = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _okButton,
+        };
 
         var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Margin = new Thickness(14, 10) };
-        bottom.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _fontButtons[0], _fontButtons[1] } });
-        Grid.SetColumn(ok, 1);
-        bottom.Children.Add(ok);
+        Grid.SetColumn(_okShadow, 1);
+        bottom.Children.Add(_okShadow);
         Grid.SetColumn(_link, 2);
         bottom.Children.Add(_link);
         _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
@@ -142,6 +190,8 @@ internal sealed class MainWindow : Window
         };
         SizeChanged += (_, e) => _link.IsVisible = e.NewSize.Width >= LinkMinWidth;
         KeyDown += OnKeyDown;
+        // Tunnel: событие нужно перехватить раньше ScrollViewer, который прокручивает список колесом.
+        AddHandler(PointerWheelChangedEvent, OnPointerWheel, RoutingStrategies.Tunnel);
         Closing += (_, _) =>
         {
             _notifyTimer.Stop();
@@ -149,9 +199,8 @@ internal sealed class MainWindow : Window
             SaveWindowSettings();
         };
 
-        // Сначала цвета и кнопки шрифта, затем одна отрисовка карточек в Reload.
+        // Сначала цвета, затем одна отрисовка карточек в Reload.
         ApplyThemeColors();
-        UpdateFontButtons();
         Reload();
     }
 
@@ -204,7 +253,7 @@ internal sealed class MainWindow : Window
     private void ShowNotification(DailyNotification notification)
     {
         _notification?.Close();
-        var window = new NotificationWindow(notification, Icon!, ShowFromTray);
+        var window = new NotificationWindow(notification, Strings, Icon!, ShowFromTray);
         window.Closed += (_, _) =>
         {
             if (_notification == window)
@@ -217,14 +266,14 @@ internal sealed class MainWindow : Window
     private void Reload()
     {
         _shownDate = Today;
-        Title = RussianText.TodayTitle(_shownDate);
+        Title = Strings.WindowTitle(_shownDate);
         var load = new HolidayLoader(new PhysicalFileReader()).Load(AppContext.BaseDirectory);
         _onlyToday = load.ShowOnlyToday;
         _events = load.Events;
         // В режиме «только сегодня» из option.ini период не действует.
         _periodRow.IsVisible = !_onlyToday;
         _groups = UpcomingEvents.Select(load.Events, _shownDate, _onlyToday, _settings.Days);
-        _messages.Text = string.Join('\n', load.Messages.Select(m => m.Text));
+        _messages.Text = string.Join('\n', load.Messages.Select(Strings.Format));
         _messagesPanel.IsVisible = load.Messages.Count > 0;
         RenderCards();
     }
@@ -238,8 +287,28 @@ internal sealed class MainWindow : Window
         _bottomPanel.BorderBrush = _palette.CardBorder;
         _messagesPanel.Background = _palette.WarningBackground;
         _messages.Foreground = _palette.WarningText;
-        _link.Foreground = _palette.Accent;
+        ApplyLinkColors();
         _periodLabel.Foreground = _palette.SecondaryText;
+        ApplyOkButtonColors();
+    }
+
+    /// <summary>Цвета кнопки «ОК» из палитры приложения вместо системного акцентного цвета Fluent.</summary>
+    private void ApplyOkButtonColors()
+    {
+        var r = _okButton.Resources;
+        r["AccentButtonBackground"] = _palette.ButtonBackground;
+        r["AccentButtonBackgroundPointerOver"] = _palette.ButtonHover;
+        r["AccentButtonBackgroundPressed"] = _palette.ButtonPressed;
+        foreach (var key in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
+            r[key] = Brushes.White;
+        foreach (var key in new[] { "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" })
+            r[key] = Brushes.Transparent;
+        _okShadow.BoxShadow = new BoxShadows(new BoxShadow
+        {
+            OffsetY = 3,
+            Blur = 10,
+            Color = _palette.ButtonShadow,
+        });
     }
 
     private void RenderCards()
@@ -250,7 +319,7 @@ internal sealed class MainWindow : Window
             _cards.Children.Add(CardViews.Card(_palette, isToday: false,
                 new TextBlock
                 {
-                    Text = _onlyToday ? RussianText.NoEventsToday : RussianText.NoUpcomingEvents(_settings.Days),
+                    Text = _onlyToday ? Strings.NoEventsToday : Strings.NoUpcomingEvents(_settings.Days),
                     FontSize = _settings.FontSize,
                     Foreground = _palette.SecondaryText,
                     TextAlignment = TextAlignment.Center,
@@ -271,7 +340,7 @@ internal sealed class MainWindow : Window
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 4) };
         header.Children.Add(new TextBlock
         {
-            Text = RussianText.RelativeDay(group.Offset),
+            Text = Strings.RelativeDay(group.Offset),
             FontSize = fontSize * 1.1,
             FontWeight = FontWeight.Bold,
             Foreground = isToday ? _palette.TodayAccent : _palette.Accent,
@@ -279,7 +348,7 @@ internal sealed class MainWindow : Window
         });
         var caption = new TextBlock
         {
-            Text = RussianText.DateCaption(group.Date),
+            Text = Strings.DateCaption(group.Date),
             FontSize = fontSize * 0.8,
             Foreground = _palette.SecondaryText,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -291,14 +360,8 @@ internal sealed class MainWindow : Window
 
         var content = new StackPanel { Spacing = 6, Children = { header } };
         foreach (var shown in group.Events)
-            content.Children.Add(CardViews.EventRow(_palette, shown, isToday, _settings.FontSize));
+            content.Children.Add(CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize));
         return CardViews.Card(_palette, isToday, content);
-    }
-
-    private void UpdateFontButtons()
-    {
-        _fontButtons[0].IsEnabled = _settings.FontSize > WindowSettings.MinFontSize;
-        _fontButtons[1].IsEnabled = _settings.FontSize < WindowSettings.MaxFontSize;
     }
 
     private static int IndexOfDays(int days)
@@ -316,11 +379,30 @@ internal sealed class MainWindow : Window
         Reload();
     }
 
+    /// <summary>Текущий размер шрифта списка (для пунктов меню трея).</summary>
+    public int ListFontSize => _settings.FontSize;
+
+    /// <summary>Размер шрифта изменён (сочетанием клавиш, колесом или из меню трея).</summary>
+    public event Action? FontSizeChanged;
+
+    /// <summary>Размер шрифта из меню трея.</summary>
+    public void SetListFontSize(int size) => ChangeFont(_settings with { FontSize = WindowSettings.ClampFontSize(size) });
+
     private void ChangeFont(WindowSettings settings)
     {
+        if (settings.FontSize == _settings.FontSize)
+            return;
         _settings = settings;
-        UpdateFontButtons();
         RenderCards();
+        FontSizeChanged?.Invoke();
+    }
+
+    private void OnPointerWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Control || e.Delta.Y == 0)
+            return;
+        ChangeFont(e.Delta.Y > 0 ? _settings.WithLargerFont() : _settings.WithSmallerFont());
+        e.Handled = true;
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -384,18 +466,27 @@ internal sealed class MainWindow : Window
         _settings.TrySave(SettingsLocation.FilePath);
     }
 
-    private TextBlock CreateLink()
+    /// <summary>Ссылка-«призрак»: спокойный серый текст со значком, при наведении — подложка и акцентный цвет.</summary>
+    private Border CreateLink()
     {
-        var link = new TextBlock
+        var link = new Border
         {
-            Text = "RealAdmin.ru",
-            FontWeight = FontWeight.SemiBold,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 6),
+            Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.Hand),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children = { _linkText, _linkIcon },
+            },
         };
-        link.PointerEntered += (_, _) => link.TextDecorations = TextDecorations.Underline;
-        link.PointerExited += (_, _) => link.TextDecorations = null;
+        ToolTip.SetTip(link, Strings.LinkTip);
+        link.PointerEntered += (_, _) => SetLinkHover(true);
+        link.PointerExited += (_, _) => SetLinkHover(false);
         link.PointerPressed += async (_, e) =>
         {
             e.Handled = true;
@@ -411,17 +502,17 @@ internal sealed class MainWindow : Window
         return link;
     }
 
-    private static Button FontButton(string text, string tip, Action onClick)
+    private void SetLinkHover(bool hover)
     {
-        var button = new Button
-        {
-            Content = text,
-            FontSize = 13,
-            MinWidth = 38,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-        };
-        ToolTip.SetTip(button, tip);
-        button.Click += (_, _) => onClick();
-        return button;
+        _linkHover = hover;
+        ApplyLinkColors();
+    }
+
+    private void ApplyLinkColors()
+    {
+        var foreground = _linkHover ? _palette.Accent : _palette.SecondaryText;
+        _link.Background = _linkHover ? _palette.BadgeBackground : Brushes.Transparent;
+        _linkText.Foreground = foreground;
+        _linkIcon.Stroke = foreground;
     }
 }

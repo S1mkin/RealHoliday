@@ -25,7 +25,7 @@ public static partial class EventFileParser
 
             var record = ParseLine(line, source, i + 1);
             if (record is null)
-                messages.Add(new LoadMessage($"{source}, строка {i + 1}: не удалось разобрать запись «{line.Trim()}»"));
+                messages.Add(new LoadMessage(LoadMessageKind.UnparsedLine, source, i + 1, line.Trim()));
             else
                 result.Add(record);
         }

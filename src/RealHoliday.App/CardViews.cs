@@ -11,7 +11,7 @@ namespace RealHoliday.App;
 internal static class CardViews
 {
     /// <param name="selectable">Текст можно выделить и скопировать; в уведомлении щелчок по нему открывает окно.</param>
-    public static Grid EventRow(Palette palette, ShownEvent shown, bool isToday, double fontSize, bool selectable = true)
+    public static Grid EventRow(Palette palette, UiText strings, ShownEvent shown, bool isToday, double fontSize, bool selectable = true)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var text = selectable ? new SelectableTextBlock() : new TextBlock();
@@ -32,7 +32,7 @@ internal static class CardViews
                 Background = isToday ? palette.TodayBadgeBackground : palette.BadgeBackground,
                 Child = new TextBlock
                 {
-                    Text = RussianText.Age(age),
+                    Text = strings.Age(age),
                     FontSize = Math.Max(11, fontSize * 0.75),
                     FontWeight = FontWeight.SemiBold,
                     Foreground = isToday ? palette.TodayBadgeText : palette.BadgeText,
@@ -69,17 +69,23 @@ internal sealed record Palette(
     IBrush TodayBadgeBackground,
     IBrush TodayBadgeText,
     IBrush WarningBackground,
-    IBrush WarningText)
+    IBrush WarningText,
+    IBrush ButtonBackground,
+    IBrush ButtonHover,
+    IBrush ButtonPressed,
+    Color ButtonShadow)
 {
     public static Palette Light { get; } = new(
         B("#F3F4F6"), B("#FFFFFF"), B("#E5E7EB"), B("#1F2937"), B("#6B7280"),
         B("#2563EB"), B("#E11D48"), B("#EFF6FF"), B("#1D4ED8"), B("#FFE4E6"), B("#BE123C"),
-        B("#FEF3C7"), B("#92400E"));
+        B("#FEF3C7"), B("#92400E"),
+        B("#2563EB"), B("#1D4ED8"), B("#1E40AF"), Color.Parse("#552563EB"));
 
     public static Palette Dark { get; } = new(
         B("#1E1F22"), B("#2B2D31"), B("#3A3C42"), B("#E5E7EB"), B("#9CA3AF"),
         B("#60A5FA"), B("#FB7185"), B("#1E3A5F"), B("#BFDBFE"), B("#4C1D2A"), B("#FECDD3"),
-        B("#3B2F14"), B("#FCD34D"));
+        B("#3B2F14"), B("#FCD34D"),
+        B("#3B82F6"), B("#2563EB"), B("#1D4ED8"), Color.Parse("#66000000"));
 
     public static Palette For(ThemeVariant variant) => variant == ThemeVariant.Dark ? Dark : Light;
 

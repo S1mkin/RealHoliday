@@ -132,8 +132,8 @@ public class CompatibilityScenarioTests
         var (report, load) = TestFiles.RunHoliday(D(15, 6, 2026), "31.04 А", "15.6 Б", "15.06Б", "15.06 В");
         Assert.Equal("СЕГОДНЯ\nВ", report);
         Assert.Equal(3, load.Messages.Count);
-        Assert.Contains("строка 1", load.Messages[0].Text);
-        Assert.Contains("строка 3", load.Messages[2].Text);
+        Assert.Contains("строка 1", UiText.Russian.Format(load.Messages[0]));
+        Assert.Contains("строка 3", UiText.Russian.Format(load.Messages[2]));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class CompatibilityScenarioTests
         var (report, load) = files.Run(D(15, 6, 2026));
         Assert.Equal("СЕГОДНЯ\nА", report);
         var message = Assert.Single(load.Messages);
-        Assert.Contains("missing.txt", message.Text);
+        Assert.Contains("missing.txt", UiText.Russian.Format(message));
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public class CompatibilityScenarioTests
     {
         var (report, load) = new TestFiles().Run(D(15, 6, 2026));
         Assert.Equal(ReportFormatter.NoEvents, report);
-        Assert.Contains(HolidayLoader.DefaultEventsFileName, Assert.Single(load.Messages).Text);
+        Assert.Contains(HolidayLoader.DefaultEventsFileName, UiText.Russian.Format(Assert.Single(load.Messages)));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public class CompatibilityScenarioTests
             .AddUtf8(HolidayLoader.DefaultEventsFileName, "15.06 А");
         var (report, load) = files.Run(D(15, 6, 2026));
         Assert.Equal(ReportFormatter.NoEvents, report);
-        Assert.Contains(HolidayLoader.OptionsFileName, Assert.Single(load.Messages).Text);
+        Assert.Contains(HolidayLoader.OptionsFileName, UiText.Russian.Format(Assert.Single(load.Messages)));
     }
 
     [Fact]
@@ -223,6 +223,6 @@ public class CompatibilityScenarioTests
             .AddUtf8("a.txt", "15.06 А");
         var (report, load) = files.Run(D(15, 6, 2026));
         Assert.Equal("СЕГОДНЯ\nА", report);
-        Assert.Contains("locked.txt", Assert.Single(load.Messages).Text);
+        Assert.Contains("locked.txt", UiText.Russian.Format(Assert.Single(load.Messages)));
     }
 }

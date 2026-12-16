@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>..\..\PRealHoliday_Icon2.ico</ApplicationIcon>
     <AssemblyName>RealHoliday</AssemblyName>
+    <!-- Язык интерфейса берётся из CultureInfo.CurrentUICulture: нужна настоящая глобализация (docs/SPEC.md, 4.6). -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\PRealHoliday_Icon2.ico" LogicalName="RealHoliday.app.ico" />

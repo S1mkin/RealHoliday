@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
+using RealHoliday.Core;
 
 namespace RealHoliday.App;
 
@@ -28,7 +29,7 @@ internal sealed class App : Application
             desktop.MainWindow = window;
 
             // Значок в трее: щелчок показывает окно, «Выход» закрывает программу.
-            var notifications = new NativeMenuItem("Уведомлять по утрам")
+            var notifications = new NativeMenuItem(window.Strings.MenuNotifications)
             {
                 ToggleType = MenuItemToggleType.CheckBox,
                 IsChecked = window.NotificationsEnabled,
@@ -38,13 +39,13 @@ internal sealed class App : Application
                 window.NotificationsEnabled = !window.NotificationsEnabled;
                 notifications.IsChecked = window.NotificationsEnabled;
             };
-            var preview = new NativeMenuItem("Показать уведомление");
+            var preview = new NativeMenuItem(window.Strings.MenuShowNotification);
             preview.Click += (_, _) => window.ShowNotificationNow();
-            var exit = new NativeMenuItem("Выход");
+            var exit = new NativeMenuItem(window.Strings.MenuExit);
             exit.Click += (_, _) => window.Close();
-            var menu = new NativeMenu { notifications, preview };
+            var menu = new NativeMenu { FontSizeMenu(window), notifications, preview };
             if (OperatingSystem.IsWindows() && Autostart.ExePath is not null)
-                AddAutostartItem(menu);
+                AddAutostartItem(menu, window.Strings);
             menu.Add(new NativeMenuItemSeparator());
             menu.Add(exit);
             var tray = new TrayIcon
@@ -61,10 +62,39 @@ internal sealed class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    [SupportedOSPlatform("windows")]
-    private static void AddAutostartItem(NativeMenu menu)
+    /// <summary>Подменю «Размер шрифта»: отмечен пункт с текущим размером; если размер промежуточный, не отмечен ни один.</summary>
+    private static NativeMenuItem FontSizeMenu(MainWindow window)
     {
-        var item = new NativeMenuItem("Запускать вместе с Windows")
+        var submenu = new NativeMenu();
+        var items = new List<(NativeMenuItem Item, int Size)>();
+        for (var i = 0; i < WindowSettings.FontPresets.Count; i++)
+        {
+            var size = WindowSettings.FontPresets[i];
+            var item = new NativeMenuItem(window.Strings.FontPresetName(i)) { ToggleType = MenuItemToggleType.Radio };
+            item.Click += (_, _) =>
+            {
+                window.SetListFontSize(size);
+                Refresh();
+            };
+            submenu.Add(item);
+            items.Add((item, size));
+        }
+        void Refresh()
+        {
+            foreach (var (item, size) in items)
+                item.IsChecked = window.ListFontSize == size;
+        }
+        Refresh();
+        // Размер мог измениться сочетанием клавиш или колесом.
+        window.FontSizeChanged += Refresh;
+        submenu.Opening += (_, _) => Refresh();
+        return new NativeMenuItem(window.Strings.MenuFontSize) { Menu = submenu };
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AddAutostartItem(NativeMenu menu, UiText strings)
+    {
+        var item = new NativeMenuItem(strings.MenuAutostart)
         {
             ToggleType = MenuItemToggleType.CheckBox,
             IsChecked = Autostart.IsEnabled,

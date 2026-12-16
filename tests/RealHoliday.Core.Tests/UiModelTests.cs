@@ -10,19 +10,19 @@ public class UiModelTests
     [InlineData(5, "Через 5 дней"), InlineData(6, "Через 6 дней"), InlineData(7, "Через неделю")]
     [InlineData(11, "Через 11 дней"), InlineData(14, "Через 14 дней"), InlineData(21, "Через 21 день")]
     [InlineData(22, "Через 22 дня"), InlineData(30, "Через 30 дней")]
-    public void RelativeDay(int offset, string expected) => Assert.Equal(expected, RussianText.RelativeDay(offset));
+    public void RelativeDay(int offset, string expected) => Assert.Equal(expected, UiText.Russian.RelativeDay(offset));
 
     [Theory]
     [InlineData(2026, 12, 19, "суббота, 19 декабря")]
     [InlineData(2027, 1, 5, "вторник, 5 января")] // число без ведущего нуля
     public void DateCaption(int year, int month, int day, string expected) =>
-        Assert.Equal(expected, RussianText.DateCaption(new DateOnly(year, month, day)));
+        Assert.Equal(expected, UiText.Russian.DateCaption(new DateOnly(year, month, day)));
 
     [Theory]
     [InlineData(3, "Нет событий на ближайшие 3 дня"), InlineData(7, "Нет событий на ближайшие 7 дней")]
     [InlineData(14, "Нет событий на ближайшие 14 дней"), InlineData(30, "Нет событий на ближайшие 30 дней")]
     public void NoUpcomingEventsText(int days, string expected) =>
-        Assert.Equal(expected, RussianText.NoUpcomingEvents(days));
+        Assert.Equal(expected, UiText.Russian.NoUpcomingEvents(days));
 
     [Fact]
     public void DayChoicesAreReadable() =>
@@ -55,7 +55,7 @@ public class UiModelTests
 
     [Fact]
     public void TodayTitle() =>
-        Assert.Equal("Сегодня: среда 16 декабря", RussianText.TodayTitle(new DateOnly(2026, 12, 16)));
+        Assert.Equal("Сегодня: среда 16 декабря", UiText.Russian.WindowTitle(new DateOnly(2026, 12, 16)));
 
     [Fact]
     public void SettingsRoundTrip()
@@ -88,6 +88,15 @@ public class UiModelTests
     [InlineData("""{"fontSize": 20}""", 7)] // файл старой версии без периода
     public void DaysSetting(string json, int expected) =>
         Assert.Equal(expected, WindowSettings.Parse(json).Days);
+
+    [Fact]
+    public void FontPresetsAreWithinLimitsAndIncludeDefault()
+    {
+        var sizes = WindowSettings.FontPresets.ToList();
+        Assert.All(sizes, s => Assert.Equal(s, WindowSettings.ClampFontSize(s)));
+        Assert.Contains(WindowSettings.DefaultFontSize, sizes);
+        Assert.Equal(sizes.Order(), sizes);
+    }
 
     [Fact]
     public void FontSizeStepsWithinLimits()

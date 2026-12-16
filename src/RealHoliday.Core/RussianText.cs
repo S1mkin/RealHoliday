@@ -1,6 +1,6 @@
 namespace RealHoliday.Core;
 
-/// <summary>Русские тексты вывода, не зависящие от языка системы (docs/SPEC.md, разделы 2.3 и 3).</summary>
+/// <summary>Русские слова и склонения: для <see cref="UiText.Russian"/> и текстового вывода legacy (docs/SPEC.md, раздел 3).</summary>
 public static class RussianText
 {
     private static readonly string[] MonthsGenitive =
@@ -58,30 +58,8 @@ public static class RussianText
     /// <summary>«3 дня», «7 дней», «21 день».</summary>
     public static string Days(int n) => $"{n} {DaysWord(n)}";
 
-    // «неделю» для 7, иначе «N дней» — продолжение для «через …».
-    private static string Distance(int offset) => offset == 7 ? "неделю" : Days(offset);
-
-    /// <summary>Заголовок карточки даты: «Сегодня», «Завтра», «Через 3 дня», «Через неделю», «Через 21 день».</summary>
-    public static string RelativeDay(int offset) => offset switch
-    {
-        0 => "Сегодня",
-        1 => "Завтра",
-        _ => $"Через {Distance(offset)}",
-    };
-
-    /// <summary>Пустое состояние окна новой версии (в текстовом выводе — <see cref="ReportFormatter.NoEvents"/>).</summary>
-    public static string NoUpcomingEvents(int days) => $"Нет событий на ближайшие {Days(days)}";
-
-    /// <summary>Пустое состояние в режиме «только сегодня» (<c>_show_holidays_only_today</c>).</summary>
-    public const string NoEventsToday = "Сегодня событий нет";
-
-    /// <summary>Подпись даты в карточке: «суббота, 19 декабря».</summary>
-    public static string DateCaption(DateOnly date) =>
-        $"{WeekdayNominative(date.DayOfWeek)}, {date.Day} {MonthGenitive(date.Month)}";
-
-    /// <summary>Заголовок окна: «Сегодня: среда 16 декабря».</summary>
-    public static string TodayTitle(DateOnly today) =>
-        $"Сегодня: {WeekdayNominative(today.DayOfWeek)} {today.Day} {MonthGenitive(today.Month)}";
+    /// <summary>«неделю» для 7, иначе «N дней» — продолжение для «через …».</summary>
+    internal static string Distance(int offset) => offset == 7 ? "неделю" : Days(offset);
 
     /// <summary>Заголовок даты: «СЕГОДНЯ», «ЗАВТРА», «В пятницу 5 января, через 2 дня» … «через неделю».</summary>
     public static string DayHeader(DateOnly date, int offset)

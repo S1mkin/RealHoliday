@@ -6,8 +6,9 @@ namespace RealHoliday.Core;
 
 /// <summary>Положение и размер окна, размер шрифта, период показа, уведомления (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
 /// <param name="NotifyAt">Время утреннего уведомления в минутах от полуночи (по умолчанию 9:00).</param>
+/// <param name="Language">Язык интерфейса («ru», «en»); null — как в системе.</param>
 public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays,
-    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt)
+    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt, string? Language = null)
 {
     public const int DefaultNotifyAt = 9 * 60;
     public const int DefaultFontSize = 16;
@@ -15,6 +16,9 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
     public const int MaxFontSize = 30;
     public const int FontSizeStep = 2;
     public const double MinWindowSize = 280;
+
+    /// <summary>Размеры шрифта в меню трея (названия — <see cref="UiText.FontPresetName"/>); промежуточные задаются Ctrl+колесом и Ctrl+/Ctrl−.</summary>
+    public static IReadOnlyList<int> FontPresets { get; } = [14, DefaultFontSize, 20, 26];
 
     public TimeOnly NotifyTime => TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(NotifyAt));
 
@@ -43,7 +47,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
                 ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize),
                 ValidDays(GetInt(root, "days")),
                 GetBool(root, "notifications") ?? true,
-                ParseTime(GetString(root, "notifyAt")) ?? DefaultNotifyAt);
+                ParseTime(GetString(root, "notifyAt")) ?? DefaultNotifyAt,
+                ValidLanguage(GetString(root, "language")));
         }
         catch (JsonException)
         {
@@ -65,6 +70,7 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             writer.WriteNumber("days", Days);
             writer.WriteBoolean("notifications", Notifications);
             writer.WriteString("notifyAt", NotifyTime.ToString("HH:mm", CultureInfo.InvariantCulture));
+            if (Language is { } language) writer.WriteString("language", language);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -122,4 +128,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
         TimeOnly.TryParseExact(text, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
             ? time.Hour * 60 + time.Minute
             : null;
+
+    /// <summary>Двухбуквенный код языка в нижнем регистре; пустое или странное значение — null (язык системы).</summary>
+    private static string? ValidLanguage(string? text) =>
+        text?.Trim() is { Length: 2 } code && code.All(char.IsAsciiLetter) ? code.ToLowerInvariant() : null;
 }

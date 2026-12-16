@@ -19,9 +19,9 @@ internal sealed class NotificationWindow : Window
 
     private readonly DispatcherTimer _closeTimer;
 
-    public NotificationWindow(DailyNotification notification, WindowIcon icon, Action open)
+    public NotificationWindow(DailyNotification notification, UiText strings, WindowIcon icon, Action open)
     {
-        Title = "RealHoliday — уведомление";
+        Title = strings.NotificationTitle;
         Icon = icon;
         Topmost = true;
         ShowInTaskbar = false;
@@ -37,7 +37,7 @@ internal sealed class NotificationWindow : Window
         // У ещё не показанного окна тема не определена: берём тему приложения.
         var palette = Palette.For(Application.Current?.ActualThemeVariant ?? ThemeVariant.Light);
         var hasToday = notification.Today.Count > 0;
-        Content = CardViews.Card(palette, hasToday, BuildContent(notification, palette));
+        Content = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette));
 
         _closeTimer = new DispatcherTimer { Interval = Lifetime };
         _closeTimer.Tick += (_, _) => Close();
@@ -60,7 +60,7 @@ internal sealed class NotificationWindow : Window
         Closed += (_, _) => _closeTimer.Stop();
     }
 
-    private Control BuildContent(DailyNotification notification, Palette palette)
+    private Control BuildContent(DailyNotification notification, UiText strings, Palette palette)
     {
         var close = new Button
         {
@@ -73,13 +73,13 @@ internal sealed class NotificationWindow : Window
             Margin = new Thickness(8, -4, -8, 0),
             Cursor = new Cursor(StandardCursorType.Arrow),
         };
-        ToolTip.SetTip(close, "Закрыть");
+        ToolTip.SetTip(close, strings.Close);
         close.Click += (_, _) => Close();
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 2) };
         header.Children.Add(new TextBlock
         {
-            Text = "Сегодня",
+            Text = strings.Today,
             FontSize = 16,
             FontWeight = FontWeight.Bold,
             Foreground = notification.Today.Count > 0 ? palette.TodayAccent : palette.Accent,
@@ -87,7 +87,7 @@ internal sealed class NotificationWindow : Window
         });
         var caption = new TextBlock
         {
-            Text = RussianText.DateCaption(notification.Date),
+            Text = strings.DateCaption(notification.Date),
             FontSize = 12,
             Foreground = palette.SecondaryText,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -101,12 +101,12 @@ internal sealed class NotificationWindow : Window
 
         var content = new StackPanel { Spacing = 6, Children = { header } };
         if (notification.Today.Count == 0)
-            content.Children.Add(SecondaryLine(RussianText.NoEventsToday, palette));
+            content.Children.Add(SecondaryLine(strings.NoEventsToday, palette));
         foreach (var shown in notification.Today.Take(DailyNotification.MaxTodayEvents))
-            content.Children.Add(CardViews.EventRow(palette, shown, isToday: true, EventFontSize, selectable: false));
-        if (notification.MoreToday is { } more)
+            content.Children.Add(CardViews.EventRow(palette, strings, shown, isToday: true, EventFontSize, selectable: false));
+        if (strings.MoreToday(notification) is { } more)
             content.Children.Add(SecondaryLine(more, palette));
-        if (notification.TomorrowLine is { } tomorrow)
+        if (strings.TomorrowLine(notification) is { } tomorrow)
         {
             content.Children.Add(new Border
             {

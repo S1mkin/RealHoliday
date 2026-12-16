@@ -21,21 +21,11 @@ public sealed record DailyNotification(DateOnly Date, IReadOnlyList<ShownEvent> 
         return new DailyNotification(today, Events(0), Events(1));
     }
 
-    /// <summary>«и ещё 2 события» для событий сегодня, не поместившихся в уведомление; null, если поместились все.</summary>
-    public string? MoreToday => Today.Count > MaxTodayEvents ? $"и ещё {RussianText.Events(Today.Count - MaxTodayEvents)}" : null;
+    /// <summary>Сколько событий сегодня не поместилось в уведомление.</summary>
+    public int TodayOverflow => Math.Max(0, Today.Count - MaxTodayEvents);
 
-    /// <summary>«Завтра: День энергетика, Иван Примеров и ещё 1 событие»; null, если завтра событий нет.</summary>
-    public string? TomorrowLine
-    {
-        get
-        {
-            if (Tomorrow.Count == 0)
-                return null;
-            var shown = string.Join(", ", Tomorrow.Take(MaxTomorrowEvents).Select(e => e.Record.Text));
-            var rest = Tomorrow.Count - MaxTomorrowEvents;
-            return rest > 0 ? $"Завтра: {shown} и ещё {RussianText.Events(rest)}" : $"Завтра: {shown}";
-        }
-    }
+    /// <summary>Сколько событий завтра не перечислено в строке «Завтра: …».</summary>
+    public int TomorrowOverflow => Math.Max(0, Tomorrow.Count - MaxTomorrowEvents);
 }
 
 /// <summary>Когда показывать утреннее уведомление.</summary>

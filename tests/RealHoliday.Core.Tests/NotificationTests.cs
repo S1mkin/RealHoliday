@@ -30,8 +30,8 @@ public class NotificationTests
             [Rec(16, 12, "Иван Примеров", 1990), Rec(17, 12, "День проверки"), Rec(18, 12, "Послезавтра")], Today);
         var today = Assert.Single(n.Today);
         Assert.Equal(36, today.Age);
-        Assert.Equal("Завтра: День проверки", n.TomorrowLine);
-        Assert.Null(n.MoreToday);
+        Assert.Equal("Завтра: День проверки", UiText.Russian.TomorrowLine(n));
+        Assert.Null(UiText.Russian.MoreToday(n));
         Assert.False(n.IsEmpty);
     }
 
@@ -51,7 +51,7 @@ public class NotificationTests
     public void OnlyTodayModeSkipsTomorrow()
     {
         var n = DailyNotification.Build([Rec(17, 12, "День проверки")], Today, onlyToday: true);
-        Assert.Null(n.TomorrowLine);
+        Assert.Null(UiText.Russian.TomorrowLine(n));
         Assert.True(n.IsEmpty);
     }
 
@@ -61,8 +61,8 @@ public class NotificationTests
         var records = Enumerable.Range(1, 6).Select(i => Rec(16, 12, $"Сегодня {i}"))
             .Concat(Enumerable.Range(1, 3).Select(i => Rec(17, 12, $"Завтра {i}")));
         var n = DailyNotification.Build(records, Today);
-        Assert.Equal("и ещё 2 события", n.MoreToday);
-        Assert.Equal("Завтра: Завтра 1, Завтра 2 и ещё 1 событие", n.TomorrowLine);
+        Assert.Equal("и ещё 2 события", UiText.Russian.MoreToday(n));
+        Assert.Equal("Завтра: Завтра 1, Завтра 2 и ещё 1 событие", UiText.Russian.TomorrowLine(n));
     }
 
     [Theory]
@@ -73,14 +73,14 @@ public class NotificationTests
         var records = Enumerable.Range(1, today).Select(i => Rec(16, 12, $"Сегодня {i}"))
             .Concat(Enumerable.Range(1, tomorrow).Select(i => Rec(17, 12, $"Завтра {i}")));
         var n = DailyNotification.Build(records, Today);
-        Assert.Equal(more, n.MoreToday);
-        Assert.Equal(tomorrowLine, n.TomorrowLine);
+        Assert.Equal(more, UiText.Russian.MoreToday(n));
+        Assert.Equal(tomorrowLine, UiText.Russian.TomorrowLine(n));
     }
     [Fact]
     public void NewYearBoundary()
     {
         var n = DailyNotification.Build([Rec(1, 1, "Новый год")], new DateOnly(2026, 12, 31));
-        Assert.Equal("Завтра: Новый год", n.TomorrowLine);
+        Assert.Equal("Завтра: Новый год", UiText.Russian.TomorrowLine(n));
     }
 
     [Theory]
