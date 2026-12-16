@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RealHoliday.Core/RealHoliday.Core.csproj" />
+    <Project Path="src/RealHoliday.App/RealHoliday.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RealHoliday.Core.Tests/RealHoliday.Core.Tests.csproj" />
+  </Folder>
+</Solution>

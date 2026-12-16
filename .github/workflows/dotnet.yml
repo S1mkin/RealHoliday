@@ -1,0 +1,19 @@
+name: .NET
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # Тот же образ, что и в dev.ps1.
+    container: mcr.microsoft.com/dotnet/sdk:10.0
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build RealHoliday.slnx
+      - run: dotnet test --solution RealHoliday.slnx --no-build

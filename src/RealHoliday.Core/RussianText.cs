@@ -1,0 +1,55 @@
+namespace RealHoliday.Core;
+
+/// <summary>Русские тексты вывода, не зависящие от языка системы (docs/SPEC.md, разделы 2.3 и 3).</summary>
+public static class RussianText
+{
+    private static readonly string[] MonthsGenitive =
+        ["января", "февраля", "марта", "апреля", "мая", "июня",
+         "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+
+    public static string YearsWord(int n)
+    {
+        var mod100 = Math.Abs(n) % 100;
+        var mod10 = mod100 % 10;
+        if (mod100 is >= 11 and <= 14)
+            return "лет";
+        return mod10 switch
+        {
+            1 => "год",
+            >= 2 and <= 4 => "года",
+            _ => "лет",
+        };
+    }
+
+    public static string Age(int n) => $"{n} {YearsWord(n)}";
+
+    public static string WeekdayAccusative(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "В понедельник",
+        DayOfWeek.Tuesday => "Во вторник",
+        DayOfWeek.Wednesday => "В среду",
+        DayOfWeek.Thursday => "В четверг",
+        DayOfWeek.Friday => "В пятницу",
+        DayOfWeek.Saturday => "В субботу",
+        _ => "В воскресенье",
+    };
+
+    public static string MonthGenitive(int month) => MonthsGenitive[month - 1];
+
+    /// <summary>Заголовок даты: «СЕГОДНЯ», «ЗАВТРА», «В пятницу 5 января, через 2 дня» … «через неделю».</summary>
+    public static string DayHeader(DateOnly date, int offset)
+    {
+        switch (offset)
+        {
+            case 0: return "СЕГОДНЯ";
+            case 1: return "ЗАВТРА";
+        }
+        var distance = offset switch
+        {
+            7 => "через неделю",
+            >= 2 and <= 4 => $"через {offset} дня",
+            _ => $"через {offset} дней",
+        };
+        return $"{WeekdayAccusative(date.DayOfWeek)} {date.Day} {MonthGenitive(date.Month)}, {distance}";
+    }
+}

@@ -10,14 +10,22 @@
   - `PRealHoliday_XE3.dpr` — точка входа; мьютекс не даёт запустить второй экземпляр.
   - `URealHoliday.pas` — вся логика и интерфейс в одном модуле.
   - `URealHoliday.dfm` — форма.
-- **Целевая версия (ещё не создана):** C#/.NET и Avalonia UI с проектами `RealHoliday.Core`, `RealHoliday.App` и `RealHoliday.Core.Tests`. Логика (разбор файлов, расчёт дат, возраст, склонения) должна жить только в `RealHoliday.Core`, интерфейс — в `RealHoliday.App`.
+- **Целевая версия:** .NET 10 и Avalonia 12, решение `RealHoliday.slnx`.
+  - `src/RealHoliday.Core` — вся логика: разбор файлов, кодировки, окно дат, возраст, склонения, заголовки.
+  - `src/RealHoliday.App` — только интерфейс; пока минимальное окно без паритета с legacy.
+  - `tests/RealHoliday.Core.Tests` — xUnit v3 на Microsoft.Testing.Platform (`global.json`); сценарии S1–S21 из `docs/SPEC.md` — в `CompatibilityScenarioTests.cs`.
 - Delphi-версия поддерживается до функционального паритета. В ней делать только исправления ошибок, без крупного рефакторинга VCL.
 
 ## Сборка и тесты
 
 - Legacy: `powershell -File build-legacy.ps1 [-Configuration Debug|Release]`.
 - **На этой машине Delphi не установлен.** Скрипт завершится ошибкой «compiler not found». Правки в `.pas` проверить сборкой нельзя: явно сообщайте пользователю, что изменение не скомпилировано.
-- Автотестов пока нет. Сценарии ручной проверки перечислены в этапе 3 плана.
+- .NET: **SDK на машину не ставится**, всё выполняется в Docker (образ `mcr.microsoft.com/dotnet/sdk:10.0`, кэш NuGet — в томе `realholiday-nuget`). На хосте не вызывайте `dotnet` напрямую, используйте `./dev.ps1` (внутри `.devcontainer` `dotnet` доступен напрямую):
+  - `./dev.ps1 test` — сборка и тесты; запускать после любой правки в `src/` или `tests/`;
+  - `./dev.ps1 build` — только сборка;
+  - `./dev.ps1 publish` — самодостаточный `publish/win-x64/RealHoliday.exe`; рядом с ним нужны `option.ini` или `Holiday.txt`.
+- Окно Avalonia из контейнера не показать: интерфейс проверяется запуском опубликованного exe.
+- CI: `.github/workflows/dotnet.yml` выполняет сборку и тесты в том же образе.
 
 ## Кодировки — важно
 
@@ -30,6 +38,7 @@
 - Новые файлы, примеры и документация — UTF-8 без BOM (`.dproj` остаётся с BOM, как его сохраняет IDE).
 - Политика для будущей версии: при чтении сначала пробовать UTF-8, затем CP1251. Пользовательские файлы автоматически не перезаписывать.
 - Концы строк — CRLF, это задаёт `.gitattributes`.
+- `*.ps1` пишутся только ASCII-символами: Windows PowerShell 5.1 читает файл без BOM как ANSI, и кириллица в нём ломается.
 
 ## Чего не делать
 

@@ -12,3 +12,10 @@ Debug/
 *.dll
 *.bpl
 *.dcp
+
+# .NET
+bin/
+obj/
+publish/
+TestResults/
+*.user

@@ -1,0 +1,17 @@
+{
+  "name": "RealHoliday .NET",
+  "image": "mcr.microsoft.com/dotnet/sdk:10.0",
+  "mounts": [
+    "source=realholiday-nuget,target=/root/.nuget/packages,type=volume"
+  ],
+  "containerEnv": {
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-dotnettools.csdevkit"]
+    }
+  },
+  "postCreateCommand": "dotnet restore RealHoliday.slnx"
+}

@@ -10,3 +10,10 @@
 *.res binary
 *.dfm binary
 *.vlb binary
+
+*.cs text eol=crlf
+*.csproj text eol=crlf
+*.slnx text eol=crlf
+*.props text eol=crlf
+*.json text eol=crlf
+*.yml text eol=crlf
