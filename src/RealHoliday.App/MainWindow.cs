@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using RealHoliday.Core;
 
 namespace RealHoliday.App;
@@ -21,7 +22,11 @@ internal sealed class MainWindow : Window
     private readonly Button[] _fontButtons;
     private readonly TextBlock _periodLabel;
     private readonly StackPanel _periodRow;
+    private readonly DispatcherTimer _notifyTimer;
     private bool _onlyToday;
+    private IReadOnlyList<EventRecord> _events = [];
+    private DateOnly? _notifiedDate;
+    private NotificationWindow? _notification;
     private WindowSettings _settings;
     private DateOnly _shownDate;
     private IReadOnlyList<DayGroup> _groups = [];
@@ -114,7 +119,16 @@ internal sealed class MainWindow : Window
             },
         };
 
-        Opened += (_, _) => EnsureOnScreen();
+        _notifyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _notifyTimer.Tick += (_, _) => CheckNotification();
+        _notifyTimer.Start();
+
+        Opened += (_, _) =>
+        {
+            EnsureOnScreen();
+            // Запуск после времени уведомления с открытым окном: день считается обработанным сразу.
+            CheckNotification();
+        };
         Activated += (_, _) =>
         {
             // Программа может провисеть в трее до следующего дня.
@@ -128,7 +142,12 @@ internal sealed class MainWindow : Window
         };
         SizeChanged += (_, e) => _link.IsVisible = e.NewSize.Width >= LinkMinWidth;
         KeyDown += OnKeyDown;
-        Closing += (_, _) => SaveWindowSettings();
+        Closing += (_, _) =>
+        {
+            _notifyTimer.Stop();
+            _notification?.Close();
+            SaveWindowSettings();
+        };
 
         // Сначала цвета и кнопки шрифта, затем одна отрисовка карточек в Reload.
         ApplyThemeColors();
@@ -146,12 +165,62 @@ internal sealed class MainWindow : Window
         Activate();
     }
 
+    /// <summary>Утренние уведомления (пункт меню трея); сохраняется вместе с настройками окна.</summary>
+    public bool NotificationsEnabled
+    {
+        get => _settings.Notifications;
+        set
+        {
+            _settings = _settings with { Notifications = value };
+            // Переключатель из трея сохраняется сразу, не дожидаясь закрытия программы.
+            _settings.TrySave(SettingsLocation.FilePath);
+        }
+    }
+
+    /// <summary>Раз в день после заданного времени показывает уведомление, если окно спрятано (docs/SPEC.md, 4.4).</summary>
+    private void CheckNotification()
+    {
+        var now = DateTime.Now;
+        if (!_settings.Notifications || !NotificationSchedule.IsDue(now, _notifiedDate, _settings.NotifyTime))
+            return;
+        _notifiedDate = DateOnly.FromDateTime(now);
+        // Окно на экране — список и так виден.
+        if (IsVisible && WindowState != WindowState.Minimized)
+            return;
+        // За ночь файлы событий могли измениться.
+        Reload();
+        var notification = DailyNotification.Build(_events, _shownDate, _onlyToday);
+        if (!notification.IsEmpty)
+            ShowNotification(notification);
+    }
+
+    /// <summary>Показывает уведомление на сегодня сейчас, даже если событий нет (пункт меню трея).</summary>
+    public void ShowNotificationNow()
+    {
+        Reload();
+        ShowNotification(DailyNotification.Build(_events, _shownDate, _onlyToday));
+    }
+
+    private void ShowNotification(DailyNotification notification)
+    {
+        _notification?.Close();
+        var window = new NotificationWindow(notification, Icon!, ShowFromTray);
+        window.Closed += (_, _) =>
+        {
+            if (_notification == window)
+                _notification = null;
+        };
+        _notification = window;
+        window.Show();
+    }
+
     private void Reload()
     {
         _shownDate = Today;
         Title = RussianText.TodayTitle(_shownDate);
         var load = new HolidayLoader(new PhysicalFileReader()).Load(AppContext.BaseDirectory);
         _onlyToday = load.ShowOnlyToday;
+        _events = load.Events;
         // В режиме «только сегодня» из option.ini период не действует.
         _periodRow.IsVisible = !_onlyToday;
         _groups = UpcomingEvents.Select(load.Events, _shownDate, _onlyToday, _settings.Days);
@@ -163,7 +232,7 @@ internal sealed class MainWindow : Window
     /// <summary>Выбирает палитру под светлую или тёмную тему системы; карточки перерисовывает вызывающий.</summary>
     private void ApplyThemeColors()
     {
-        _palette = ActualThemeVariant == ThemeVariant.Dark ? Palette.Dark : Palette.Light;
+        _palette = Palette.For(ActualThemeVariant);
         Background = _palette.WindowBackground;
         _bottomPanel.Background = _palette.WindowBackground;
         _bottomPanel.BorderBrush = _palette.CardBorder;
@@ -178,7 +247,7 @@ internal sealed class MainWindow : Window
         _cards.Children.Clear();
         if (_groups.Count == 0)
         {
-            _cards.Children.Add(Card(isToday: false,
+            _cards.Children.Add(CardViews.Card(_palette, isToday: false,
                 new TextBlock
                 {
                     Text = _onlyToday ? RussianText.NoEventsToday : RussianText.NoUpcomingEvents(_settings.Days),
@@ -222,53 +291,9 @@ internal sealed class MainWindow : Window
 
         var content = new StackPanel { Spacing = 6, Children = { header } };
         foreach (var shown in group.Events)
-            content.Children.Add(EventRow(shown, isToday));
-        return Card(isToday, content);
+            content.Children.Add(CardViews.EventRow(_palette, shown, isToday, _settings.FontSize));
+        return CardViews.Card(_palette, isToday, content);
     }
-
-    private Grid EventRow(ShownEvent shown, bool isToday)
-    {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        row.Children.Add(new SelectableTextBlock
-        {
-            Text = shown.Record.Text,
-            FontSize = _settings.FontSize,
-            Foreground = _palette.Text,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        if (shown.Age is { } age)
-        {
-            var badge = new Border
-            {
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(8, 2),
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Background = isToday ? _palette.TodayBadgeBackground : _palette.BadgeBackground,
-                Child = new TextBlock
-                {
-                    Text = RussianText.Age(age),
-                    FontSize = Math.Max(11, _settings.FontSize * 0.75),
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = isToday ? _palette.TodayBadgeText : _palette.BadgeText,
-                },
-            };
-            Grid.SetColumn(badge, 1);
-            row.Children.Add(badge);
-        }
-        return row;
-    }
-
-    private Border Card(bool isToday, Control child) => new()
-    {
-        CornerRadius = new CornerRadius(12),
-        Padding = new Thickness(16, 12),
-        Background = _palette.CardBackground,
-        BorderBrush = isToday ? _palette.TodayAccent : _palette.CardBorder,
-        BorderThickness = new Thickness(isToday ? 1.5 : 1),
-        Child = child,
-    };
 
     private void UpdateFontButtons()
     {
@@ -399,33 +424,4 @@ internal sealed class MainWindow : Window
         button.Click += (_, _) => onClick();
         return button;
     }
-}
-
-/// <summary>Цвета светлой и тёмной темы.</summary>
-internal sealed record Palette(
-    IBrush WindowBackground,
-    IBrush CardBackground,
-    IBrush CardBorder,
-    IBrush Text,
-    IBrush SecondaryText,
-    IBrush Accent,
-    IBrush TodayAccent,
-    IBrush BadgeBackground,
-    IBrush BadgeText,
-    IBrush TodayBadgeBackground,
-    IBrush TodayBadgeText,
-    IBrush WarningBackground,
-    IBrush WarningText)
-{
-    public static Palette Light { get; } = new(
-        B("#F3F4F6"), B("#FFFFFF"), B("#E5E7EB"), B("#1F2937"), B("#6B7280"),
-        B("#2563EB"), B("#E11D48"), B("#EFF6FF"), B("#1D4ED8"), B("#FFE4E6"), B("#BE123C"),
-        B("#FEF3C7"), B("#92400E"));
-
-    public static Palette Dark { get; } = new(
-        B("#1E1F22"), B("#2B2D31"), B("#3A3C42"), B("#E5E7EB"), B("#9CA3AF"),
-        B("#60A5FA"), B("#FB7185"), B("#1E3A5F"), B("#BFDBFE"), B("#4C1D2A"), B("#FECDD3"),
-        B("#3B2F14"), B("#FCD34D"));
-
-    private static IBrush B(string color) => new SolidColorBrush(Color.Parse(color));
 }

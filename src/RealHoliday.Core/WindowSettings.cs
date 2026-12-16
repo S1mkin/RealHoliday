@@ -1,16 +1,22 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
 namespace RealHoliday.Core;
 
-/// <summary>Положение и размер окна, размер шрифта, период показа (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
-public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays)
+/// <summary>Положение и размер окна, размер шрифта, период показа, уведомления (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
+/// <param name="NotifyAt">Время утреннего уведомления в минутах от полуночи (по умолчанию 9:00).</param>
+public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays,
+    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt)
 {
+    public const int DefaultNotifyAt = 9 * 60;
     public const int DefaultFontSize = 16;
     public const int MinFontSize = 8;
     public const int MaxFontSize = 30;
     public const int FontSizeStep = 2;
     public const double MinWindowSize = 280;
+
+    public TimeOnly NotifyTime => TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(NotifyAt));
 
     public static WindowSettings Default { get; } = new(null, null, null, null, DefaultFontSize);
 
@@ -35,7 +41,9 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
                 ValidSize(GetDouble(root, "width")),
                 ValidSize(GetDouble(root, "height")),
                 ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize),
-                ValidDays(GetInt(root, "days")));
+                ValidDays(GetInt(root, "days")),
+                GetBool(root, "notifications") ?? true,
+                ParseTime(GetString(root, "notifyAt")) ?? DefaultNotifyAt);
         }
         catch (JsonException)
         {
@@ -55,6 +63,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             if (Height is { } height) writer.WriteNumber("height", height);
             writer.WriteNumber("fontSize", FontSize);
             writer.WriteNumber("days", Days);
+            writer.WriteBoolean("notifications", Notifications);
+            writer.WriteString("notifyAt", NotifyTime.ToString("HH:mm", CultureInfo.InvariantCulture));
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -100,4 +110,16 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
     // Только периоды из списка выбора: иначе выпадающий список не сможет его показать.
     private static int ValidDays(int? days) =>
         days is { } d && UpcomingEvents.DayChoices.Contains(d) ? d : UpcomingEvents.DefaultDays;
+
+    private static bool? GetBool(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+
+    private static string? GetString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>«9:00» или «09:00» → минуты от полуночи; иначе null.</summary>
+    private static int? ParseTime(string? text) =>
+        TimeOnly.TryParseExact(text, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+            ? time.Hour * 60 + time.Minute
+            : null;
 }

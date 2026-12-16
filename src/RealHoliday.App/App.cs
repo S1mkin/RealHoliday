@@ -27,13 +27,25 @@ internal sealed class App : Application
             desktop.MainWindow = window;
 
             // Значок в трее: щелчок показывает окно, «Выход» закрывает программу.
+            var notifications = new NativeMenuItem("Уведомлять по утрам")
+            {
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = window.NotificationsEnabled,
+            };
+            notifications.Click += (_, _) =>
+            {
+                window.NotificationsEnabled = !window.NotificationsEnabled;
+                notifications.IsChecked = window.NotificationsEnabled;
+            };
+            var preview = new NativeMenuItem("Показать уведомление");
+            preview.Click += (_, _) => window.ShowNotificationNow();
             var exit = new NativeMenuItem("Выход");
             exit.Click += (_, _) => window.Close();
             var tray = new TrayIcon
             {
                 Icon = icon,
                 ToolTipText = "RealHoliday",
-                Menu = new NativeMenu { exit },
+                Menu = new NativeMenu { notifications, preview, new NativeMenuItemSeparator(), exit },
             };
             tray.Clicked += (_, _) => window.ShowFromTray();
             TrayIcon.SetIcons(this, [tray]);
