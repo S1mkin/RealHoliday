@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.Themes.Fluent;
 
@@ -10,7 +11,12 @@ internal sealed class App : Application
 {
     public static SingleInstance? Instance { get; set; }
 
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        // Светлая или тёмная тема — как в системе.
+        RequestedThemeVariant = ThemeVariant.Default;
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

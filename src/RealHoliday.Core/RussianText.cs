@@ -47,6 +47,23 @@ public static class RussianText
         _ => "воскресенье",
     };
 
+    /// <summary>Заголовок карточки даты: «Сегодня», «Завтра», «Через 3 дня», «Через 5 дней», «Через неделю».</summary>
+    public static string RelativeDay(int offset) => offset switch
+    {
+        0 => "Сегодня",
+        1 => "Завтра",
+        7 => "Через неделю",
+        >= 2 and <= 4 => $"Через {offset} дня",
+        _ => $"Через {offset} дней",
+    };
+
+    /// <summary>Пустое состояние окна новой версии (в текстовом выводе — <see cref="ReportFormatter.NoEvents"/>).</summary>
+    public const string NoUpcomingEvents = "Нет событий на ближайшие 7 дней";
+
+    /// <summary>Подпись даты в карточке: «суббота, 19 декабря».</summary>
+    public static string DateCaption(DateOnly date) =>
+        $"{WeekdayNominative(date.DayOfWeek)}, {date.Day} {MonthGenitive(date.Month)}";
+
     /// <summary>Заголовок окна: «Сегодня: среда 16 декабря».</summary>
     public static string TodayTitle(DateOnly today) =>
         $"Сегодня: {WeekdayNominative(today.DayOfWeek)} {today.Day} {MonthGenitive(today.Month)}";

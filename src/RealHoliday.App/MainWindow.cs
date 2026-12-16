@@ -1,33 +1,28 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using RealHoliday.Core;
 
 namespace RealHoliday.App;
 
-/// <summary>Главное окно, повторяющее legacy-версию; вся логика — в RealHoliday.Core.</summary>
+/// <summary>Главное окно: карточки дат с событиями. Вся логика — в RealHoliday.Core.</summary>
 internal sealed class MainWindow : Window
 {
-    // Цвета legacy-версии (URealHoliday.pas, URealHoliday.dfm).
-    private static readonly IBrush TextBackground = Brush("#ECF9FF");
-    private static readonly IBrush PanelBackground = Brush("#D5F0FF");
-    private static readonly IBrush TodayHeader = Brush("#FF0000");
-    private static readonly IBrush TomorrowHeader = Brush("#0000BF");
-    private static readonly IBrush LaterHeader = Brush("#002346");
-    private static readonly IBrush EventText = Brush("#22292F");
-    private static readonly IBrush Accent = Brush("#0078B3");
-    private static readonly IBrush ButtonText = Brush("#0058C0");
-    private const double InactiveOpacity = 200 / 255.0;
     private const double LinkMinWidth = 425;
 
-    private readonly SelectableTextBlock _report;
+    private readonly StackPanel _cards;
+    private readonly Border _messagesPanel;
     private readonly SelectableTextBlock _messages;
-    private readonly Control _link;
+    private readonly Border _bottomPanel;
+    private readonly TextBlock _link;
+    private readonly Button[] _fontButtons;
     private WindowSettings _settings;
     private DateOnly _shownDate;
+    private IReadOnlyList<DayGroup> _groups = [];
+    private Palette _palette = Palette.Light;
 
     public MainWindow(WindowIcon icon)
     {
@@ -36,85 +31,82 @@ internal sealed class MainWindow : Window
         MinWidth = WindowSettings.MinWindowSize;
         MinHeight = WindowSettings.MinWindowSize;
         Width = 464;
-        Height = 442;
+        Height = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         _settings = SettingsLocation.Load();
         ApplyWindowSettings();
 
-        _report = new SelectableTextBlock
+        _cards = new StackPanel { Spacing = 10, Margin = new Thickness(14, 14, 14, 10) };
+        _messages = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        _messagesPanel = new Border
         {
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            FontFamily = new FontFamily("Times New Roman, serif"),
-            Foreground = EventText,
-            Margin = new Thickness(16, 8),
-        };
-        _messages = new SelectableTextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.Firebrick,
-            FontSize = 12,
-            Margin = new Thickness(16, 0, 16, 8),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 8),
+            Margin = new Thickness(14, 0, 14, 10),
+            Child = _messages,
             IsVisible = false,
         };
         _link = CreateLink();
 
-        var smaller = FontButton("−", "Уменьшить шрифт", () => ChangeFont(_settings.WithSmallerFont()));
-        var larger = FontButton("+", "Увеличить шрифт", () => ChangeFont(_settings.WithLargerFont()));
+        _fontButtons =
+        [
+            FontButton("A−", "Уменьшить шрифт (Ctrl+−)", () => ChangeFont(_settings.WithSmallerFont())),
+            FontButton("A+", "Увеличить шрифт (Ctrl++)", () => ChangeFont(_settings.WithLargerFont())),
+        ];
         var ok = new Button
         {
             Content = "ОК",
-            FontSize = 15,
-            FontWeight = FontWeight.Bold,
-            Foreground = ButtonText,
-            MinWidth = 90,
+            FontWeight = FontWeight.SemiBold,
+            MinWidth = 110,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             IsDefault = true,
+            Classes = { "accent" },
         };
+        ToolTip.SetTip(ok, "Свернуть в трей");
         ok.Click += (_, _) => Hide();
 
-        var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Margin = new Thickness(6) };
-        var fontButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { smaller, larger } };
-        bottom.Children.Add(fontButtons);
+        var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Margin = new Thickness(14, 10) };
+        bottom.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _fontButtons[0], _fontButtons[1] } });
         Grid.SetColumn(ok, 1);
         bottom.Children.Add(ok);
         Grid.SetColumn(_link, 2);
         bottom.Children.Add(_link);
+        _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
 
-        var bottomPanel = new Border { Background = PanelBackground, Child = bottom };
-        DockPanel.SetDock(bottomPanel, Dock.Bottom);
+        DockPanel.SetDock(_bottomPanel, Dock.Bottom);
         // Предупреждения вне прокрутки: длинный список не должен их прятать.
-        var messagesPanel = new Border { Background = TextBackground, Child = _messages };
-        DockPanel.SetDock(messagesPanel, Dock.Bottom);
+        DockPanel.SetDock(_messagesPanel, Dock.Bottom);
         Content = new DockPanel
         {
             Children =
             {
-                bottomPanel,
-                messagesPanel,
-                new Border
-                {
-                    Background = TextBackground,
-                    Child = new ScrollViewer { Content = _report },
-                },
+                _bottomPanel,
+                _messagesPanel,
+                new ScrollViewer { Content = _cards },
             },
         };
-        Opened += (_, _) => EnsureOnScreen();
 
+        Opened += (_, _) => EnsureOnScreen();
         Activated += (_, _) =>
         {
-            Opacity = 1;
             // Программа может провисеть в трее до следующего дня.
             if (_shownDate != Today)
                 Reload();
         };
-        Deactivated += (_, _) => Opacity = InactiveOpacity;
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            ApplyThemeColors();
+            RenderCards();
+        };
         SizeChanged += (_, e) => _link.IsVisible = e.NewSize.Width >= LinkMinWidth;
         KeyDown += OnKeyDown;
         Closing += (_, _) => SaveWindowSettings();
 
+        // Сначала цвета и кнопки шрифта, затем одна отрисовка карточек в Reload.
+        ApplyThemeColors();
+        UpdateFontButtons();
         Reload();
     }
 
@@ -133,43 +125,132 @@ internal sealed class MainWindow : Window
         _shownDate = Today;
         Title = RussianText.TodayTitle(_shownDate);
         var load = new HolidayLoader(new PhysicalFileReader()).Load(AppContext.BaseDirectory);
-        var groups = UpcomingEvents.Select(load.Events, _shownDate, load.ShowOnlyToday);
-        RenderReport(ReportLines.Build(groups));
+        _groups = UpcomingEvents.Select(load.Events, _shownDate, load.ShowOnlyToday);
         _messages.Text = string.Join('\n', load.Messages.Select(m => m.Text));
-        _messages.IsVisible = load.Messages.Count > 0;
-        _report.FontSize = _settings.FontSize;
+        _messagesPanel.IsVisible = load.Messages.Count > 0;
+        RenderCards();
     }
 
-    private void RenderReport(IReadOnlyList<ReportLine> lines)
+    /// <summary>Выбирает палитру под светлую или тёмную тему системы; карточки перерисовывает вызывающий.</summary>
+    private void ApplyThemeColors()
     {
-        var inlines = new InlineCollection();
-        for (var i = 0; i < lines.Count; i++)
+        _palette = ActualThemeVariant == ThemeVariant.Dark ? Palette.Dark : Palette.Light;
+        Background = _palette.WindowBackground;
+        _bottomPanel.Background = _palette.WindowBackground;
+        _bottomPanel.BorderBrush = _palette.CardBorder;
+        _messagesPanel.Background = _palette.WarningBackground;
+        _messages.Foreground = _palette.WarningText;
+        _link.Foreground = _palette.Accent;
+    }
+
+    private void RenderCards()
+    {
+        _cards.Children.Clear();
+        if (_groups.Count == 0)
         {
-            if (i > 0)
-                inlines.Add(new LineBreak());
-            var line = lines[i];
-            var run = new Run(line.Text);
-            switch (line.Kind)
-            {
-                case ReportLineKind.Header:
-                    run.FontWeight = FontWeight.Bold;
-                    run.TextDecorations = TextDecorations.Underline;
-                    run.Foreground = line.Offset switch { 0 => TodayHeader, 1 => TomorrowHeader, _ => LaterHeader };
-                    break;
-                case ReportLineKind.Separator:
-                case ReportLineKind.NoEvents:
-                    run.Foreground = Accent;
-                    break;
-            }
-            inlines.Add(run);
+            _cards.Children.Add(Card(isToday: false,
+                new TextBlock
+                {
+                    Text = RussianText.NoUpcomingEvents,
+                    FontSize = _settings.FontSize,
+                    Foreground = _palette.SecondaryText,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 12),
+                }));
+            return;
         }
-        _report.Inlines = inlines;
+        foreach (var group in _groups)
+            _cards.Children.Add(DayCard(group));
+    }
+
+    private Border DayCard(DayGroup group)
+    {
+        var isToday = group.Offset == 0;
+        var fontSize = _settings.FontSize;
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 4) };
+        header.Children.Add(new TextBlock
+        {
+            Text = RussianText.RelativeDay(group.Offset),
+            FontSize = fontSize * 1.1,
+            FontWeight = FontWeight.Bold,
+            Foreground = isToday ? _palette.TodayAccent : _palette.Accent,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var caption = new TextBlock
+        {
+            Text = RussianText.DateCaption(group.Date),
+            FontSize = fontSize * 0.8,
+            Foreground = _palette.SecondaryText,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+        };
+        Grid.SetColumn(caption, 1);
+        header.Children.Add(caption);
+
+        var content = new StackPanel { Spacing = 6, Children = { header } };
+        foreach (var shown in group.Events)
+            content.Children.Add(EventRow(shown, isToday));
+        return Card(isToday, content);
+    }
+
+    private Grid EventRow(ShownEvent shown, bool isToday)
+    {
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        row.Children.Add(new SelectableTextBlock
+        {
+            Text = shown.Record.Text,
+            FontSize = _settings.FontSize,
+            Foreground = _palette.Text,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (shown.Age is { } age)
+        {
+            var badge = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 2),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = isToday ? _palette.TodayBadgeBackground : _palette.BadgeBackground,
+                Child = new TextBlock
+                {
+                    Text = RussianText.Age(age),
+                    FontSize = Math.Max(11, _settings.FontSize * 0.75),
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = isToday ? _palette.TodayBadgeText : _palette.BadgeText,
+                },
+            };
+            Grid.SetColumn(badge, 1);
+            row.Children.Add(badge);
+        }
+        return row;
+    }
+
+    private Border Card(bool isToday, Control child) => new()
+    {
+        CornerRadius = new CornerRadius(12),
+        Padding = new Thickness(16, 12),
+        Background = _palette.CardBackground,
+        BorderBrush = isToday ? _palette.TodayAccent : _palette.CardBorder,
+        BorderThickness = new Thickness(isToday ? 1.5 : 1),
+        Child = child,
+    };
+
+    private void UpdateFontButtons()
+    {
+        _fontButtons[0].IsEnabled = _settings.FontSize > WindowSettings.MinFontSize;
+        _fontButtons[1].IsEnabled = _settings.FontSize < WindowSettings.MaxFontSize;
     }
 
     private void ChangeFont(WindowSettings settings)
     {
         _settings = settings;
-        _report.FontSize = settings.FontSize;
+        UpdateFontButtons();
+        RenderCards();
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -233,19 +314,18 @@ internal sealed class MainWindow : Window
         _settings.TrySave(SettingsLocation.FilePath);
     }
 
-    private Control CreateLink()
+    private TextBlock CreateLink()
     {
         var link = new TextBlock
         {
             Text = "RealAdmin.ru",
-            FontWeight = FontWeight.Bold,
-            Foreground = Brush("#8CC6FF"),
+            FontWeight = FontWeight.SemiBold,
             Cursor = new Cursor(StandardCursorType.Hand),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        link.PointerEntered += (_, _) => link.Foreground = Brush("#005888");
-        link.PointerExited += (_, _) => link.Foreground = Brush("#8CC6FF");
+        link.PointerEntered += (_, _) => link.TextDecorations = TextDecorations.Underline;
+        link.PointerExited += (_, _) => link.TextDecorations = null;
         link.PointerPressed += async (_, e) =>
         {
             e.Handled = true;
@@ -266,15 +346,41 @@ internal sealed class MainWindow : Window
         var button = new Button
         {
             Content = text,
-            FontSize = 16,
-            Foreground = ButtonText,
-            Width = 32,
+            FontSize = 13,
+            MinWidth = 38,
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };
         ToolTip.SetTip(button, tip);
         button.Click += (_, _) => onClick();
         return button;
     }
+}
 
-    private static IBrush Brush(string color) => new SolidColorBrush(Color.Parse(color));
+/// <summary>Цвета светлой и тёмной темы.</summary>
+internal sealed record Palette(
+    IBrush WindowBackground,
+    IBrush CardBackground,
+    IBrush CardBorder,
+    IBrush Text,
+    IBrush SecondaryText,
+    IBrush Accent,
+    IBrush TodayAccent,
+    IBrush BadgeBackground,
+    IBrush BadgeText,
+    IBrush TodayBadgeBackground,
+    IBrush TodayBadgeText,
+    IBrush WarningBackground,
+    IBrush WarningText)
+{
+    public static Palette Light { get; } = new(
+        B("#F3F4F6"), B("#FFFFFF"), B("#E5E7EB"), B("#1F2937"), B("#6B7280"),
+        B("#2563EB"), B("#E11D48"), B("#EFF6FF"), B("#1D4ED8"), B("#FFE4E6"), B("#BE123C"),
+        B("#FEF3C7"), B("#92400E"));
+
+    public static Palette Dark { get; } = new(
+        B("#1E1F22"), B("#2B2D31"), B("#3A3C42"), B("#E5E7EB"), B("#9CA3AF"),
+        B("#60A5FA"), B("#FB7185"), B("#1E3A5F"), B("#BFDBFE"), B("#4C1D2A"), B("#FECDD3"),
+        B("#3B2F14"), B("#FCD34D"));
+
+    private static IBrush B(string color) => new SolidColorBrush(Color.Parse(color));
 }

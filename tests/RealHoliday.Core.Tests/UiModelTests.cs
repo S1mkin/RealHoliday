@@ -2,38 +2,23 @@ using RealHoliday.Core;
 
 namespace RealHoliday.Core.Tests;
 
-/// <summary>Модель интерфейса: строки отчёта, заголовок окна, настройки окна.</summary>
+/// <summary>Модель интерфейса: подписи карточек, заголовок окна, настройки окна.</summary>
 public class UiModelTests
 {
-    private static EventRecord R(string text, int day = 15, int month = 6, int? year = null) =>
-        new(day, month, year, text, "test", 1);
+    [Theory]
+    [InlineData(0, "Сегодня"), InlineData(1, "Завтра"), InlineData(2, "Через 2 дня"), InlineData(4, "Через 4 дня")]
+    [InlineData(5, "Через 5 дней"), InlineData(6, "Через 6 дней"), InlineData(7, "Через неделю")]
+    public void RelativeDay(int offset, string expected) => Assert.Equal(expected, RussianText.RelativeDay(offset));
+
+    [Theory]
+    [InlineData(2026, 12, 19, "суббота, 19 декабря")]
+    [InlineData(2027, 1, 5, "вторник, 5 января")] // число без ведущего нуля
+    public void DateCaption(int year, int month, int day, string expected) =>
+        Assert.Equal(expected, RussianText.DateCaption(new DateOnly(year, month, day)));
 
     [Fact]
-    public void LinesSeparateEventsWithStarsAndDatesWithBlank()
-    {
-        var groups = UpcomingEvents.Select([R("А", year: 2000), R("Б"), R("В", day: 16)], new DateOnly(2026, 6, 15));
-        var lines = ReportLines.Build(groups).Select(l => (l.Kind, l.Text, l.Offset)).ToList();
-        Assert.Equal(
-            new (ReportLineKind, string, int)[]
-            {
-                (ReportLineKind.Header, "СЕГОДНЯ", 0),
-                (ReportLineKind.EventText, "А", -1),
-                (ReportLineKind.Age, "::: 26 лет :::", -1),
-                (ReportLineKind.Separator, "***", -1),
-                (ReportLineKind.EventText, "Б", -1),
-                (ReportLineKind.Blank, "", -1),
-                (ReportLineKind.Header, "ЗАВТРА", 1),
-                (ReportLineKind.EventText, "В", -1),
-            },
-            lines);
-    }
-
-    [Fact]
-    public void LinesWhenNoEvents()
-    {
-        var line = Assert.Single(ReportLines.Build([]));
-        Assert.Equal((ReportLineKind.NoEvents, "НЕТ СОБЫТИЙ"), (line.Kind, line.Text));
-    }
+    public void NoUpcomingEventsText() =>
+        Assert.Equal("Нет событий на ближайшие 7 дней", RussianText.NoUpcomingEvents);
 
     [Fact]
     public void TodayTitle() =>
