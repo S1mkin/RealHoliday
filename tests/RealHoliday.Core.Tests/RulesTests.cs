@@ -101,4 +101,20 @@ public class RulesTests
     [Fact]
     public void Cp1251FallbackOnInvalidUtf8() =>
         Assert.Equal("Привет", TextFileDecoder.Decode(TestFiles.Cp1251.GetBytes("Привет")));
+
+    /// <summary>Пример из репозитория кладётся в архив релиза как Holiday.txt: каждая запись должна разбираться.</summary>
+    [Fact]
+    public void ReleaseSampleParsesCleanly()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(System.IO.Path.Combine(dir.FullName, "RealHoliday.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var content = File.ReadAllText(System.IO.Path.Combine(dir.FullName, "Holiday.example.txt"));
+        var messages = new List<LoadMessage>();
+        var records = EventFileParser.Parse(content, "Holiday.txt", messages);
+        Assert.Empty(messages);
+        Assert.Contains(records, r => r.Year == 1990);
+        Assert.Contains(records, r => r is { Day: 21, Month: 9, Year: 1985 });
+    }
 }

@@ -5,6 +5,14 @@
     <AssemblyName>RealHoliday</AssemblyName>
     <!-- Язык интерфейса берётся из CultureInfo.CurrentUICulture: нужна настоящая глобализация (docs/SPEC.md, 4.6). -->
     <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>3.0.0</Version>
+    <Product>RealHoliday</Product>
+    <!-- Видно в свойствах файла и в диспетчере задач: интерфейс без русского текста (docs/SPEC.md, 4.6). -->
+    <Description>Holiday and birthday reminder</Description>
+    <Copyright>realadmin.ru</Copyright>
+    <!-- Обрезка неиспользуемого кода .NET при публикации: exe 22 МБ вместо 49 МБ.
+         Интерфейс собран в коде без XAML и рефлексии, предупреждений обрезки нет. -->
+    <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\PRealHoliday_Icon2.ico" LogicalName="RealHoliday.app.ico" />

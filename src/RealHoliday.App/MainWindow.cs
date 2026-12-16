@@ -168,7 +168,14 @@ internal sealed class MainWindow : Window
         };
 
         _notifyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _notifyTimer.Tick += (_, _) => CheckNotification();
+        _notifyTimer.Tick += (_, _) =>
+        {
+            // Окно может провисеть открытым через полночь (или компьютер — проснуться утром):
+            // список и заголовок переходят на новый день сами, без щелчка по окну.
+            if (_shownDate != Today)
+                Reload();
+            CheckNotification();
+        };
         _notifyTimer.Start();
 
         Opened += (_, _) =>
@@ -179,7 +186,7 @@ internal sealed class MainWindow : Window
         };
         Activated += (_, _) =>
         {
-            // Программа может провисеть в трее до следующего дня.
+            // Программа может провисеть в трее до следующего дня; таймер догонит не сразу.
             if (_shownDate != Today)
                 Reload();
         };

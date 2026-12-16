@@ -1,0 +1,55 @@
+name: Release
+
+# Тег v3.0.0 собирает RealHoliday-3.0.0-win-x64.zip и выкладывает его в GitHub Releases.
+# Архив затем вручную публикуется в блоге (realadmin.ru).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Тот же образ, что и в dev.ps1: exe для Windows собирается кросс-компиляцией.
+    container: mcr.microsoft.com/dotnet/sdk:10.0
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tag must match <Version> in RealHoliday.App.csproj
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/RealHoliday.App/RealHoliday.App.csproj)
+          echo "tag=$tag version=$version"
+          test "$tag" = "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: dotnet build RealHoliday.slnx
+      - run: dotnet test --solution RealHoliday.slnx --no-build
+
+      - name: Publish (same options as dev.ps1 publish)
+        run: >
+          dotnet publish src/RealHoliday.App/RealHoliday.App.csproj
+          -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -o publish/win-x64
+
+      - name: Pack zip
+        run: |
+          apt-get update -qq && apt-get install -y -qq zip >/dev/null
+          mkdir -p dist/RealHoliday
+          cp publish/win-x64/RealHoliday.exe dist/RealHoliday/
+          cp Holiday.example.txt dist/RealHoliday/Holiday.txt
+          cd dist && zip -r -9 "RealHoliday-$VERSION-win-x64.zip" RealHoliday
+          ls -l
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: RealHoliday ${{ env.VERSION }}
+          files: dist/RealHoliday-${{ env.VERSION }}-win-x64.zip
+          generate_release_notes: true
