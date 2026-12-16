@@ -1,0 +1,97 @@
+using System.Text;
+using System.Text.Json;
+
+namespace RealHoliday.Core;
+
+/// <summary>Положение и размер окна, размер шрифта (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
+public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize)
+{
+    public const int DefaultFontSize = 16;
+    public const int MinFontSize = 8;
+    public const int MaxFontSize = 30;
+    public const int FontSizeStep = 2;
+    public const double MinWindowSize = 280;
+
+    public static WindowSettings Default { get; } = new(null, null, null, null, DefaultFontSize);
+
+    public static int ClampFontSize(int size) => Math.Clamp(size, MinFontSize, MaxFontSize);
+
+    public WindowSettings WithLargerFont() => this with { FontSize = ClampFontSize(FontSize + FontSizeStep) };
+
+    public WindowSettings WithSmallerFont() => this with { FontSize = ClampFontSize(FontSize - FontSizeStep) };
+
+    /// <summary>Разбирает JSON; неверные и отсутствующие значения заменяются значениями по умолчанию.</summary>
+    public static WindowSettings Parse(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return Default;
+            var root = doc.RootElement;
+            return new WindowSettings(
+                GetInt(root, "left"),
+                GetInt(root, "top"),
+                ValidSize(GetDouble(root, "width")),
+                ValidSize(GetDouble(root, "height")),
+                ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize));
+        }
+        catch (JsonException)
+        {
+            return Default;
+        }
+    }
+
+    public string ToJson()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            if (Left is { } left) writer.WriteNumber("left", left);
+            if (Top is { } top) writer.WriteNumber("top", top);
+            if (Width is { } width) writer.WriteNumber("width", width);
+            if (Height is { } height) writer.WriteNumber("height", height);
+            writer.WriteNumber("fontSize", FontSize);
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>Читает настройки из файла; если файла нет или он повреждён — null.</summary>
+    public static WindowSettings? Load(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <returns>false, если сохранить не удалось; потеря настроек окна не должна ронять программу.</returns>
+    public bool TrySave(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, ToJson());
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static int? GetInt(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+
+    private static double? GetDouble(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : null;
+
+    private static double? ValidSize(double? size) =>
+        size is { } s && double.IsFinite(s) && s > 0 ? Math.Max(s, MinWindowSize) : null;
+}

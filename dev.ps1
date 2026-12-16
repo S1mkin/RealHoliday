@@ -22,7 +22,8 @@ $publishDir = Join-Path $PSScriptRoot 'publish\win-x64'
 
 switch ($Command) {
     'build'   { $run = @('dotnet', 'build', 'RealHoliday.slnx') }
-    'test'    { $run = @('dotnet', 'test', '--solution', 'RealHoliday.slnx') }
+    # dotnet test builds only test projects; build the whole solution first so App errors are caught.
+    'test'    { $run = @('sh', '-c', 'dotnet build RealHoliday.slnx && dotnet test --solution RealHoliday.slnx --no-build') }
     'publish' { $run = @('dotnet', 'publish', 'src/RealHoliday.App/RealHoliday.App.csproj',
                     '-c', 'Release', '-r', 'win-x64', '--self-contained',
                     '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',

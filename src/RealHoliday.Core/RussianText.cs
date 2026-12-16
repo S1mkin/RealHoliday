@@ -36,6 +36,21 @@ public static class RussianText
 
     public static string MonthGenitive(int month) => MonthsGenitive[month - 1];
 
+    public static string WeekdayNominative(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "понедельник",
+        DayOfWeek.Tuesday => "вторник",
+        DayOfWeek.Wednesday => "среда",
+        DayOfWeek.Thursday => "четверг",
+        DayOfWeek.Friday => "пятница",
+        DayOfWeek.Saturday => "суббота",
+        _ => "воскресенье",
+    };
+
+    /// <summary>Заголовок окна: «Сегодня: среда 16 декабря».</summary>
+    public static string TodayTitle(DateOnly today) =>
+        $"Сегодня: {WeekdayNominative(today.DayOfWeek)} {today.Day} {MonthGenitive(today.Month)}";
+
     /// <summary>Заголовок даты: «СЕГОДНЯ», «ЗАВТРА», «В пятницу 5 января, через 2 дня» … «через неделю».</summary>
     public static string DayHeader(DateOnly date, int offset)
     {
