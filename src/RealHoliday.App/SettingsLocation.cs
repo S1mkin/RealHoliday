@@ -1,4 +1,3 @@
-using System.Runtime.Versioning;
 using Microsoft.Win32;
 using RealHoliday.Core;
 
@@ -13,11 +12,10 @@ internal static class SettingsLocation
     /// <summary>Свои настройки; если их ещё нет — из реестра legacy-версии; иначе значения по умолчанию.</summary>
     public static WindowSettings Load() =>
         WindowSettings.Load(FilePath)
-        ?? (OperatingSystem.IsWindows() ? TryReadLegacyRegistry() : null)
+        ?? TryReadLegacyRegistry()
         ?? WindowSettings.Default;
 
     /// <summary>HKCU\Software\RealHoliday\Options; каждое значение может отсутствовать (docs/SPEC.md, 4.2).</summary>
-    [SupportedOSPlatform("windows")]
     private static WindowSettings? TryReadLegacyRegistry()
     {
         try

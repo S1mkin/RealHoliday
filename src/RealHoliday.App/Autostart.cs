@@ -1,18 +1,16 @@
-using System.Runtime.Versioning;
 using Microsoft.Win32;
 using RealHoliday.Core;
 
 namespace RealHoliday.App;
 
 /// <summary>Автозапуск вместе с Windows через ключ Run текущего пользователя (docs/SPEC.md, 4.5).</summary>
-[SupportedOSPlatform("windows")]
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    /// <summary>Путь к запущенному exe; null, если программа запущена не из exe (например, через dotnet).</summary>
+    /// <summary>Путь к запущенному exe; null, если exe называется иначе (например, переименован для теста).</summary>
     public static string? ExePath =>
-        Environment.ProcessPath is { } path
+        System.Windows.Forms.Application.ExecutablePath is { } path
         && Path.GetFileName(path).Equals("RealHoliday.exe", StringComparison.OrdinalIgnoreCase)
             ? path
             : null;

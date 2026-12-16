@@ -37,7 +37,8 @@ public static class UpcomingEvents
     /// <param name="days">Сколько дней после сегодняшнего: при 7 показываются 8 дат, сегодня и неделя вперёд.</param>
     public static IReadOnlyList<DayGroup> Select(IEnumerable<EventRecord> records, DateOnly today, bool onlyToday = false, int days = DefaultDays)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(days);
+        if (days < 0)
+            throw new ArgumentOutOfRangeException(nameof(days));
         var list = records as IReadOnlyList<EventRecord> ?? records.ToList();
         var groups = new List<DayGroup>();
         var last = onlyToday ? 0 : days;

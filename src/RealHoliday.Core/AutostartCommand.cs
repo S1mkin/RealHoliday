@@ -15,10 +15,11 @@ public static class AutostartCommand
     /// </summary>
     public static bool Matches(string? value, string exePath)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        // Проверка на null явно: в .NET Framework IsNullOrWhiteSpace не размечен для анализа null.
+        if (value is null || string.IsNullOrWhiteSpace(value))
             return false;
         var path = value.Trim();
-        if (path.StartsWith('"'))
+        if (path.Length > 0 && path[0] == '"')
         {
             var end = path.IndexOf('"', 1);
             path = end > 0 ? path[1..end] : path[1..];

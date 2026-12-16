@@ -1,13 +1,16 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
-using Avalonia.Styling;
-using Avalonia.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Path = System.Windows.Shapes.Path;
+using System.Windows.Threading;
+using Microsoft.Win32;
 using RealHoliday.Core;
+using Forms = System.Windows.Forms;
 
 namespace RealHoliday.App;
 
@@ -18,7 +21,7 @@ internal sealed class MainWindow : Window
 
     private readonly StackPanel _cards;
     private readonly Border _messagesPanel;
-    private readonly SelectableTextBlock _messages;
+    private readonly TextBox _messages;
     private readonly Border _bottomPanel;
     /// <summary>Тексты интерфейса на языке пользователя (docs/SPEC.md, 4.6).</summary>
     public UiText Strings { get; }
@@ -26,18 +29,21 @@ internal sealed class MainWindow : Window
     private readonly Border _link;
     private readonly TextBlock _linkText = new()
     {
+        Text = "RealAdmin.ru",
         FontSize = 13,
-        FontWeight = FontWeight.Medium,
+        FontWeight = FontWeights.Medium,
         VerticalAlignment = VerticalAlignment.Center,
     };
     // Значок «внешняя ссылка»: стрелка из квадрата.
-    private readonly Avalonia.Controls.Shapes.Path _linkIcon = new()
+    private readonly Path _linkIcon = new()
     {
         Data = Geometry.Parse("M7,1 L11,1 L11,5 M11,1 L5.5,6.5 M9,7.5 L9,11 L1,11 L1,3 L4.5,3"),
         StrokeThickness = 1.4,
-        StrokeLineCap = PenLineCap.Round,
-        StrokeJoin = PenLineJoin.Round,
+        StrokeStartLineCap = PenLineCap.Round,
+        StrokeEndLineCap = PenLineCap.Round,
+        StrokeLineJoin = PenLineJoin.Round,
         VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(6, 0, 0, 0),
     };
     private bool _linkHover;
     private readonly Button _okButton;
@@ -53,31 +59,34 @@ internal sealed class MainWindow : Window
     private DateOnly _shownDate;
     private IReadOnlyList<DayGroup> _groups = [];
     private Palette _palette = Palette.Light;
+    private bool _dark;
 
-    public MainWindow(WindowIcon icon)
+    public MainWindow()
     {
-        Icon = icon;
         Topmost = true;
         MinWidth = WindowSettings.MinWindowSize;
         MinHeight = WindowSettings.MinWindowSize;
         Width = 464;
         Height = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        FontFamily = new FontFamily("Segoe UI");
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         _settings = SettingsLocation.Load();
         Strings = UiText.For(_settings.Language ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
-        _linkText.Text = "RealAdmin.ru";
-        ApplyWindowSettings();
+        if (_settings is { Left: { } left, Top: { } top } && IsOnScreen(left, top))
+            WindowStartupLocation = WindowStartupLocation.Manual;
 
-        _cards = new StackPanel { Spacing = 10, Margin = new Thickness(14, 14, 14, 10) };
-        _messages = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        _cards = new StackPanel { Margin = new Thickness(14, 14, 14, 10) };
+        _messages = new TextBox { Style = (Style)FindResource(Styles.SelectableText), FontSize = 12 };
         _messagesPanel = new Border
         {
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 8),
+            Padding = new Thickness(12, 8, 12, 8),
             Margin = new Thickness(14, 0, 14, 10),
             Child = _messages,
-            IsVisible = false,
+            Visibility = Visibility.Collapsed,
         };
         _link = CreateLink();
 
@@ -85,10 +94,12 @@ internal sealed class MainWindow : Window
         var period = new ComboBox
         {
             FontSize = 13,
+            MinWidth = 96,
             ItemsSource = UpcomingEvents.DayChoices.Select(Strings.Days).ToList(),
             SelectedIndex = IndexOfDays(_settings.Days),
+            ToolTip = Strings.PeriodTip,
+            Margin = new Thickness(8, 0, 0, 0),
         };
-        ToolTip.SetTip(period, Strings.PeriodTip);
         period.SelectionChanged += (_, _) =>
         {
             if (period.SelectedIndex >= 0)
@@ -97,57 +108,54 @@ internal sealed class MainWindow : Window
         _periodRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
             Margin = new Thickness(14, 12, 14, 0),
             Children = { _periodLabel, period },
         };
 
         _okButton = new Button
         {
+            Style = (Style)FindResource(Styles.AccentButton),
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 8,
                 Children =
                 {
-                    new Avalonia.Controls.Shapes.Path
+                    new Path
                     {
                         Data = Geometry.Parse("M1,6 L5,10 L13,1"),
                         Stroke = Brushes.White,
                         StrokeThickness = 2,
-                        StrokeLineCap = PenLineCap.Round,
-                        StrokeJoin = PenLineJoin.Round,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        StrokeLineJoin = PenLineJoin.Round,
                         VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 8, 0),
                     },
                     new TextBlock { Text = Strings.Ok, VerticalAlignment = VerticalAlignment.Center },
                 },
             },
             FontSize = 14,
-            FontWeight = FontWeight.SemiBold,
+            FontWeight = FontWeights.SemiBold,
             MinWidth = 120,
             Height = 36,
-            Padding = new Thickness(22, 0),
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(22, 0, 22, 0),
             IsDefault = true,
-            Classes = { "accent" },
+            ToolTip = Strings.OkTip,
         };
-        ToolTip.SetTip(_okButton, Strings.OkTip);
         _okButton.Click += (_, _) => Hide();
-        // Мягкая цветная тень под кнопкой; цвет задаётся вместе с темой.
-        _okShadow = new Border
+        // Мягкая цветная тень под кнопкой — отдельным слоем, чтобы текст кнопки оставался чётким.
+        _okShadow = new Border { CornerRadius = new CornerRadius(10), Margin = new Thickness(2, 3, 2, 0) };
+        var ok = new Grid
         {
-            CornerRadius = new CornerRadius(10),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Child = _okButton,
+            Children = { _okShadow, _okButton },
         };
 
-        var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Margin = new Thickness(14, 10) };
-        Grid.SetColumn(_okShadow, 1);
-        bottom.Children.Add(_okShadow);
+        var bottom = CardViews.Columns(new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(1, GridUnitType.Star));
+        bottom.Margin = new Thickness(14, 10, 14, 10);
+        Grid.SetColumn(ok, 1);
+        bottom.Children.Add(ok);
         Grid.SetColumn(_link, 2);
         bottom.Children.Add(_link);
         _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
@@ -156,16 +164,25 @@ internal sealed class MainWindow : Window
         DockPanel.SetDock(_bottomPanel, Dock.Bottom);
         // Предупреждения вне прокрутки: длинный список не должен их прятать.
         DockPanel.SetDock(_messagesPanel, Dock.Bottom);
-        Content = new DockPanel
+        var root = new DockPanel
         {
             Children =
             {
                 _periodRow,
                 _bottomPanel,
                 _messagesPanel,
-                new ScrollViewer { Content = _cards },
+                new ScrollViewer
+                {
+                    Content = _cards,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Focusable = false,
+                },
             },
         };
+        // Ширина клиентской области, как в legacy: узкое окно прячет ссылку.
+        root.SizeChanged += (_, e) => _link.Visibility = e.NewSize.Width >= LinkMinWidth ? Visibility.Visible : Visibility.Collapsed;
+        Content = root;
 
         _notifyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _notifyTimer.Tick += (_, _) =>
@@ -178,9 +195,13 @@ internal sealed class MainWindow : Window
         };
         _notifyTimer.Start();
 
-        Opened += (_, _) =>
+        SourceInitialized += (_, _) =>
         {
-            EnsureOnScreen();
+            ApplyWindowSettings();
+            Native.SetDarkTitleBar(this, _dark);
+        };
+        ContentRendered += (_, _) =>
+        {
             // Запуск после времени уведомления с открытым окном: день считается обработанным сразу.
             CheckNotification();
         };
@@ -190,23 +211,15 @@ internal sealed class MainWindow : Window
             if (_shownDate != Today)
                 Reload();
         };
-        ActualThemeVariantChanged += (_, _) =>
-        {
-            ApplyThemeColors();
-            RenderCards();
-        };
-        SizeChanged += (_, e) => _link.IsVisible = e.NewSize.Width >= LinkMinWidth;
-        KeyDown += OnKeyDown;
-        // Tunnel: событие нужно перехватить раньше ScrollViewer, который прокручивает список колесом.
-        AddHandler(PointerWheelChangedEvent, OnPointerWheel, RoutingStrategies.Tunnel);
-        Closing += (_, _) =>
-        {
-            _notifyTimer.Stop();
-            _notification?.Close();
-            SaveWindowSettings();
-        };
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        PreviewKeyDown += OnPreviewKeyDown;
+        // Preview: событие нужно перехватить раньше ScrollViewer, который прокручивает список колесом.
+        PreviewMouseWheel += OnPreviewMouseWheel;
+        Closing += OnClosing;
+        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
 
         // Сначала цвета, затем одна отрисовка карточек в Reload.
+        _dark = SystemTheme.IsDark;
         ApplyThemeColors();
         Reload();
     }
@@ -260,7 +273,7 @@ internal sealed class MainWindow : Window
     private void ShowNotification(DailyNotification notification)
     {
         _notification?.Close();
-        var window = new NotificationWindow(notification, Strings, Icon!, ShowFromTray);
+        var window = new NotificationWindow(notification, Strings, _palette, ShowFromTray);
         window.Closed += (_, _) =>
         {
             if (_notification == window)
@@ -274,21 +287,39 @@ internal sealed class MainWindow : Window
     {
         _shownDate = Today;
         Title = Strings.WindowTitle(_shownDate);
-        var load = new HolidayLoader(new PhysicalFileReader()).Load(AppContext.BaseDirectory);
+        var load = new HolidayLoader(new PhysicalFileReader()).Load(AppDomain.CurrentDomain.BaseDirectory);
         _onlyToday = load.ShowOnlyToday;
         _events = load.Events;
         // В режиме «только сегодня» из option.ini период не действует.
-        _periodRow.IsVisible = !_onlyToday;
+        _periodRow.Visibility = _onlyToday ? Visibility.Collapsed : Visibility.Visible;
         _groups = UpcomingEvents.Select(load.Events, _shownDate, _onlyToday, _settings.Days);
-        _messages.Text = string.Join('\n', load.Messages.Select(Strings.Format));
-        _messagesPanel.IsVisible = load.Messages.Count > 0;
+        _messages.Text = string.Join("\n", load.Messages.Select(Strings.Format));
+        _messagesPanel.Visibility = load.Messages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderCards();
+    }
+
+    /// <summary>Тема Windows могла смениться (Параметры → Персонализация → Цвета).</summary>
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General)
+            return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var dark = SystemTheme.IsDark;
+            if (dark == _dark)
+                return;
+            _dark = dark;
+            ApplyThemeColors();
+            RenderCards();
+            Native.SetDarkTitleBar(this, _dark);
+        }));
     }
 
     /// <summary>Выбирает палитру под светлую или тёмную тему системы; карточки перерисовывает вызывающий.</summary>
     private void ApplyThemeColors()
     {
-        _palette = Palette.For(ActualThemeVariant);
+        _palette = Palette.For(_dark);
+        _palette.ApplyTo(Application.Current.Resources);
         Background = _palette.WindowBackground;
         _bottomPanel.Background = _palette.WindowBackground;
         _bottomPanel.BorderBrush = _palette.CardBorder;
@@ -296,26 +327,8 @@ internal sealed class MainWindow : Window
         _messages.Foreground = _palette.WarningText;
         ApplyLinkColors();
         _periodLabel.Foreground = _palette.SecondaryText;
-        ApplyOkButtonColors();
-    }
-
-    /// <summary>Цвета кнопки «ОК» из палитры приложения вместо системного акцентного цвета Fluent.</summary>
-    private void ApplyOkButtonColors()
-    {
-        var r = _okButton.Resources;
-        r["AccentButtonBackground"] = _palette.ButtonBackground;
-        r["AccentButtonBackgroundPointerOver"] = _palette.ButtonHover;
-        r["AccentButtonBackgroundPressed"] = _palette.ButtonPressed;
-        foreach (var key in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
-            r[key] = Brushes.White;
-        foreach (var key in new[] { "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" })
-            r[key] = Brushes.Transparent;
-        _okShadow.BoxShadow = new BoxShadows(new BoxShadow
-        {
-            OffsetY = 3,
-            Blur = 10,
-            Color = _palette.ButtonShadow,
-        });
+        _okShadow.Background = _palette.ButtonBackground;
+        _okShadow.Effect = CardViews.Shadow(_palette.ButtonShadow, 10, 0);
     }
 
     private void RenderCards()
@@ -331,21 +344,20 @@ internal sealed class MainWindow : Window
                     Foreground = _palette.SecondaryText,
                     TextAlignment = TextAlignment.Center,
                     TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 12),
+                    Margin = new Thickness(0, 12, 0, 12),
                 }));
             return;
         }
         foreach (var group in _groups)
-            _cards.Children.Add(DayCard(group));
+            CardViews.Add(_cards, 10, DayCard(group));
     }
 
     private Border DayCard(DayGroup group)
     {
         var isToday = group.Offset == 0;
-        var header = CardViews.DayHeader(_palette, Strings, group.Date, group.Offset, _settings.FontSize);
-        var content = new StackPanel { Spacing = 6, Children = { header } };
+        var content = CardViews.Stack(6, CardViews.DayHeader(_palette, Strings, group.Date, group.Offset, _settings.FontSize));
         foreach (var shown in group.Events)
-            content.Children.Add(CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize));
+            CardViews.Add(content, 6, CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize));
         return CardViews.Card(_palette, isToday, content);
     }
 
@@ -382,18 +394,18 @@ internal sealed class MainWindow : Window
         FontSizeChanged?.Invoke();
     }
 
-    private void OnPointerWheel(object? sender, PointerWheelEventArgs e)
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.Control || e.Delta.Y == 0)
+        if (Keyboard.Modifiers != ModifierKeys.Control || e.Delta == 0)
             return;
-        ChangeFont(e.Delta.Y > 0 ? _settings.WithLargerFont() : _settings.WithSmallerFont());
+        ChangeFont(e.Delta > 0 ? _settings.WithLargerFont() : _settings.WithSmallerFont());
         e.Handled = true;
     }
 
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         // На основной клавиатуре «+» набирается с Shift, поэтому Shift допускается.
-        if ((e.KeyModifiers & ~KeyModifiers.Shift) != KeyModifiers.Control)
+        if ((Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.Control)
             return;
         if (e.Key is Key.OemPlus or Key.Add)
             ChangeFont(_settings.WithLargerFont());
@@ -404,48 +416,56 @@ internal sealed class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Положение — в пикселях экрана, размер — клиентской области в точках (как в прежних версиях, docs/SPEC.md, 4.2).
+    /// Вызывается, когда окно Windows уже создано, но ещё не показано.
+    /// </summary>
     private void ApplyWindowSettings()
     {
-        if (_settings.Width is { } width)
-            Width = width;
-        if (_settings.Height is { } height)
-            Height = height;
-        if (_settings is { Left: { } left, Top: { } top })
+        var hwnd = Native.Handle(this);
+        if (_settings.Width is not null || _settings.Height is not null)
         {
-            var position = new PixelPoint(left, top);
-            // Если экраны уже известны и сохранённая точка ни на одном из них — открываемся по центру.
-            // Иначе ставим позицию, а EnsureOnScreen после открытия поправит её при необходимости.
-            if (Screens.All.Count > 0 && !IsOnScreen(position))
-                return;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Position = position;
+            // Рамка и заголовок: разница между внешним размером окна и клиентской областью.
+            Native.GetWindowRect(hwnd, out var window);
+            Native.GetClientRect(hwnd, out var client);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (_settings.Width is { } width)
+                Width = width + (window.Width - client.Width) / dpi.DpiScaleX;
+            if (_settings.Height is { } height)
+                Height = height + (window.Height - client.Height) / dpi.DpiScaleY;
+            if (WindowStartupLocation != WindowStartupLocation.Manual)
+            {
+                // WPF центрирует окно ещё до этого места, по размеру по умолчанию: с сохранённым размером центрируем заново.
+                var area = Forms.Screen.FromHandle(hwnd).WorkingArea;
+                var w = (int)Math.Round(Width * dpi.DpiScaleX);
+                var h = (int)Math.Round(Height * dpi.DpiScaleY);
+                Native.MoveTo(hwnd, area.Left + Math.Max(0, (area.Width - w) / 2), area.Top + Math.Max(0, (area.Height - h) / 2));
+            }
         }
+        if (WindowStartupLocation == WindowStartupLocation.Manual && _settings is { Left: { } left, Top: { } top })
+            Native.MoveTo(hwnd, left, top);
     }
 
     // Точка чуть внутри окна: заголовок должен быть на каком-то экране, чтобы окно можно было перетащить.
-    private bool IsOnScreen(PixelPoint topLeft) => Screens.ScreenFromPoint(topLeft + new PixelVector(40, 10)) is not null;
+    private static bool IsOnScreen(int left, int top) =>
+        Forms.Screen.AllScreens.Any(s => s.Bounds.Contains(left + 40, top + 10));
 
-    /// <summary>Если монитор, на котором было окно, отключён, переносит окно в центр основного экрана.</summary>
-    private void EnsureOnScreen()
+    private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (IsOnScreen(Position) || Screens.Primary is not { } primary)
-            return;
-        var area = primary.WorkingArea;
-        var size = PixelSize.FromSize(ClientSize, primary.Scaling);
-        Position = new PixelPoint(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2);
-    }
-
-    private void SaveWindowSettings()
-    {
+        _notifyTimer.Stop();
+        _notification?.Close();
         // У свёрнутого или развёрнутого окна положение и размер не те, что нужно восстановить: храним только шрифт.
-        if (WindowState == WindowState.Normal)
+        var hwnd = Native.Handle(this);
+        if (WindowState == WindowState.Normal && hwnd != IntPtr.Zero
+            && Native.GetWindowRect(hwnd, out var window) && Native.GetClientRect(hwnd, out var client))
         {
+            var dpi = VisualTreeHelper.GetDpi(this);
             _settings = _settings with
             {
-                Left = Position.X,
-                Top = Position.Y,
-                Width = ClientSize.Width,
-                Height = ClientSize.Height,
+                Left = window.Left,
+                Top = window.Top,
+                Width = Math.Round(client.Width / dpi.DpiScaleX, 1),
+                Height = Math.Round(client.Height / dpi.DpiScaleY, 1),
             };
         }
         _settings.TrySave(SettingsLocation.FilePath);
@@ -457,29 +477,28 @@ internal sealed class MainWindow : Window
         var link = new Border
         {
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 6),
+            Padding = new Thickness(10, 6, 10, 6),
             Background = Brushes.Transparent,
-            Cursor = new Cursor(StandardCursorType.Hand),
+            Cursor = Cursors.Hand,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = Strings.LinkTip,
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 6,
                 Children = { _linkText, _linkIcon },
             },
         };
-        ToolTip.SetTip(link, Strings.LinkTip);
-        link.PointerEntered += (_, _) => SetLinkHover(true);
-        link.PointerExited += (_, _) => SetLinkHover(false);
-        link.PointerPressed += async (_, e) =>
+        link.MouseEnter += (_, _) => SetLinkHover(true);
+        link.MouseLeave += (_, _) => SetLinkHover(false);
+        link.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
             try
             {
-                await Launcher.LaunchUriAsync(new Uri("https://realadmin.ru"));
+                Process.Start(new ProcessStartInfo("https://realadmin.ru") { UseShellExecute = true });
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             {
                 // Нет браузера или запуск запрещён: ссылка не должна ронять программу.
             }

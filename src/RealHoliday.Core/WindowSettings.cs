@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text;
-using System.Text.Json;
 
 namespace RealHoliday.Core;
 
@@ -24,7 +22,7 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
 
     public static WindowSettings Default { get; } = new(null, null, null, null, DefaultFontSize);
 
-    public static int ClampFontSize(int size) => Math.Clamp(size, MinFontSize, MaxFontSize);
+    public static int ClampFontSize(int size) => Math.Max(MinFontSize, Math.Min(MaxFontSize, size));
 
     public WindowSettings WithLargerFont() => this with { FontSize = ClampFontSize(FontSize + FontSizeStep) };
 
@@ -33,47 +31,42 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
     /// <summary>Разбирает JSON; неверные и отсутствующие значения заменяются значениями по умолчанию.</summary>
     public static WindowSettings Parse(string json)
     {
+        Dictionary<string, object?>? root;
         try
         {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                return Default;
-            var root = doc.RootElement;
-            return new WindowSettings(
-                GetInt(root, "left"),
-                GetInt(root, "top"),
-                ValidSize(GetDouble(root, "width")),
-                ValidSize(GetDouble(root, "height")),
-                ClampFontSize(GetInt(root, "fontSize") ?? DefaultFontSize),
-                ValidDays(GetInt(root, "days")),
-                GetBool(root, "notifications") ?? true,
-                ParseTime(GetString(root, "notifyAt")) ?? DefaultNotifyAt,
-                ValidLanguage(GetString(root, "language")));
+            root = FlatJson.ParseObject(json);
         }
-        catch (JsonException)
+        catch (FormatException)
         {
             return Default;
         }
+        if (root is null)
+            return Default;
+        return new WindowSettings(
+            Get<FlatJson.JsonNumber>(root, "left")?.AsInt(),
+            Get<FlatJson.JsonNumber>(root, "top")?.AsInt(),
+            ValidSize(Get<FlatJson.JsonNumber>(root, "width")?.AsDouble()),
+            ValidSize(Get<FlatJson.JsonNumber>(root, "height")?.AsDouble()),
+            ClampFontSize(Get<FlatJson.JsonNumber>(root, "fontSize")?.AsInt() ?? DefaultFontSize),
+            ValidDays(Get<FlatJson.JsonNumber>(root, "days")?.AsInt()),
+            Get<bool>(root, "notifications") ?? true,
+            ParseTime(root.TryGetValue("notifyAt", out var at) ? at as string : null) ?? DefaultNotifyAt,
+            ValidLanguage(root.TryGetValue("language", out var lang) ? lang as string : null));
     }
 
     public string ToJson()
     {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-        {
-            writer.WriteStartObject();
-            if (Left is { } left) writer.WriteNumber("left", left);
-            if (Top is { } top) writer.WriteNumber("top", top);
-            if (Width is { } width) writer.WriteNumber("width", width);
-            if (Height is { } height) writer.WriteNumber("height", height);
-            writer.WriteNumber("fontSize", FontSize);
-            writer.WriteNumber("days", Days);
-            writer.WriteBoolean("notifications", Notifications);
-            writer.WriteString("notifyAt", NotifyTime.ToString("HH:mm", CultureInfo.InvariantCulture));
-            if (Language is { } language) writer.WriteString("language", language);
-            writer.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(stream.ToArray());
+        var json = new FlatJson.Writer();
+        if (Left is { } left) json.Number("left", left);
+        if (Top is { } top) json.Number("top", top);
+        if (Width is { } width) json.Number("width", width);
+        if (Height is { } height) json.Number("height", height);
+        json.Number("fontSize", FontSize)
+            .Number("days", Days)
+            .Bool("notifications", Notifications)
+            .String("notifyAt", string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", NotifyAt / 60, NotifyAt % 60));
+        if (Language is { } language) json.String("language", language);
+        return json.ToString();
     }
 
     /// <summary>Читает настройки из файла; если файла нет или он повреждён — null.</summary>
@@ -104,32 +97,31 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
         }
     }
 
-    private static int? GetInt(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
-
-    private static double? GetDouble(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) ? d : null;
+    /// <summary>Значение нужного типа или null, если свойства нет или тип другой.</summary>
+    private static T? Get<T>(Dictionary<string, object?> root, string name) where T : struct =>
+        root.TryGetValue(name, out var value) && value is T typed ? typed : null;
 
     private static double? ValidSize(double? size) =>
-        size is { } s && double.IsFinite(s) && s > 0 ? Math.Max(s, MinWindowSize) : null;
+        size is { } s && !double.IsNaN(s) && !double.IsInfinity(s) && s > 0 ? Math.Max(s, MinWindowSize) : null;
 
     // Только периоды из списка выбора: иначе выпадающий список не сможет его показать.
     private static int ValidDays(int? days) =>
         days is { } d && UpcomingEvents.DayChoices.Contains(d) ? d : UpcomingEvents.DefaultDays;
 
-    private static bool? GetBool(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
-
-    private static string? GetString(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
     /// <summary>«9:00» или «09:00» → минуты от полуночи; иначе null.</summary>
-    private static int? ParseTime(string? text) =>
-        TimeOnly.TryParseExact(text, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
-            ? time.Hour * 60 + time.Minute
-            : null;
+    private static int? ParseTime(string? text)
+    {
+        if (text is null)
+            return null;
+        var colon = text.IndexOf(':');
+        if (colon is < 1 or > 2 || text.Length != colon + 3 || text.IndexOf(':', colon + 1) >= 0 || !text.All(c => c == ':' || c is >= '0' and <= '9'))
+            return null;
+        var hour = int.Parse(text.Substring(0, colon), CultureInfo.InvariantCulture);
+        var minute = int.Parse(text.Substring(colon + 1), CultureInfo.InvariantCulture);
+        return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+    }
 
     /// <summary>Двухбуквенный код языка в нижнем регистре; пустое или странное значение — null (язык системы).</summary>
     private static string? ValidLanguage(string? text) =>
-        text?.Trim() is { Length: 2 } code && code.All(char.IsAsciiLetter) ? code.ToLowerInvariant() : null;
+        text?.Trim() is { Length: 2 } code && code.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z') ? code.ToLowerInvariant() : null;
 }

@@ -8,22 +8,23 @@ public static class TextFileDecoder
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly Lazy<Encoding> Cp1251 = new(() =>
     {
+#if NET
+        // В .NET Framework CP1251 встроена, в современном .NET её нужно подключить.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+#endif
         return Encoding.GetEncoding(1251);
     });
 
     public static string Decode(byte[] bytes)
     {
-        var span = bytes.AsSpan();
-        if (span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
-            span = span[3..];
+        var offset = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
         try
         {
-            return StrictUtf8.GetString(span);
+            return StrictUtf8.GetString(bytes, offset, bytes.Length - offset);
         }
         catch (DecoderFallbackException)
         {
-            return Cp1251.Value.GetString(span);
+            return Cp1251.Value.GetString(bytes, offset, bytes.Length - offset);
         }
     }
 }

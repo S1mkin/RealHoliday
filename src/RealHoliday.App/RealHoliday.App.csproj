@@ -1,28 +1,35 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <ApplicationIcon>..\..\PRealHoliday_Icon2.ico</ApplicationIcon>
+    <!-- .NET Framework 4.7.2 встроен в Windows 10 (1803+) и 11, на Windows 7/8.1 ставится обновлением:
+         программа — один exe без среды выполнения внутри (docs/SPEC.md, 4.3). -->
+    <TargetFramework>net472</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>RealHoliday</AssemblyName>
-    <!-- Язык интерфейса берётся из CultureInfo.CurrentUICulture: нужна настоящая глобализация (docs/SPEC.md, 4.6). -->
-    <InvariantGlobalization>false</InvariantGlobalization>
-    <Version>3.0.0</Version>
+    <RootNamespace>RealHoliday.App</RootNamespace>
+    <ApplicationIcon>..\..\PRealHoliday_Icon2.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>3.0.1</Version>
     <Product>RealHoliday</Product>
     <!-- Видно в свойствах файла и в диспетчере задач: интерфейс без русского текста (docs/SPEC.md, 4.6). -->
     <Description>Holiday and birthday reminder</Description>
     <Copyright>realadmin.ru</Copyright>
-    <!-- Обрезка неиспользуемого кода .NET при публикации: exe 22 МБ вместо 49 МБ.
-         Интерфейс собран в коде без XAML и рефлексии, предупреждений обрезки нет. -->
-    <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\PRealHoliday_Icon2.ico" LogicalName="RealHoliday.app.ico" />
+    <!-- Ядро компилируется прямо в exe: рядом с программой не нужна RealHoliday.Core.dll. -->
+    <Compile Include="..\RealHoliday.Core\**\*.cs" Exclude="..\RealHoliday.Core\bin\**;..\RealHoliday.Core\obj\**" LinkBase="Core" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\RealHoliday.Core\RealHoliday.Core.csproj" />
+    <!-- WPF и NotifyIcon из WinForms входят в .NET Framework; интерфейс собран в коде, без XAML-компиляции,
+         поэтому проект собирается и в Linux-контейнере. -->
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <!-- Только на этапе компиляции: служебные типы для record, init, required и Index/Range. -->
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>

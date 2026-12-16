@@ -23,6 +23,6 @@ public static class ReportFormatter
                     lines.Add($"::: {RussianText.Age(age)} :::");
             }
         }
-        return string.Join('\n', lines);
+        return string.Join("\n", lines);
     }
 }

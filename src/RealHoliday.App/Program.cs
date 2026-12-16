@@ -1,11 +1,11 @@
-using Avalonia;
+using System.Windows;
 
 namespace RealHoliday.App;
 
 internal static class Program
 {
     [STAThread]
-    public static int Main(string[] args)
+    public static int Main()
     {
         // Второй экземпляр не запускается, а выводит на передний план первый (как в legacy).
         using var instance = SingleInstance.TryAcquire();
@@ -14,9 +14,15 @@ internal static class Program
             SingleInstance.SignalFirstInstance();
             return 0;
         }
-        App.Instance = instance;
-        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-    }
 
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect();
+        // Окно спрятано в трей — программа продолжает работать; завершается только закрытием окна или «Выходом».
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Styles.Load(app);
+        var window = new MainWindow();
+        using var tray = new Tray(window);
+        window.Closed += (_, _) => app.Shutdown();
+        instance.ListenForActivation(() => window.Dispatcher.BeginInvoke(new Action(window.ShowFromTray)));
+        window.Show();
+        return app.Run();
+    }
 }

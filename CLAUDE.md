@@ -10,10 +10,10 @@
   - `PRealHoliday_XE3.dpr` — точка входа; мьютекс не даёт запустить второй экземпляр.
   - `URealHoliday.pas` — вся логика и интерфейс в одном модуле.
   - `URealHoliday.dfm` — форма.
-- **Целевая версия:** .NET 10 и Avalonia 12, решение `RealHoliday.slnx`.
-  - `src/RealHoliday.Core` — вся логика: разбор файлов, кодировки, окно дат, возраст, склонения, заголовки.
-  - `src/RealHoliday.App` — только интерфейс: окно, трей, единственный экземпляр, настройки окна (поведение — `docs/SPEC.md`, 4.3).
-  - `tests/RealHoliday.Core.Tests` — xUnit v3 на Microsoft.Testing.Platform (`global.json`); сценарии S1–S21 из `docs/SPEC.md` — в `CompatibilityScenarioTests.cs`.
+- **Целевая версия:** WPF на .NET Framework 4.7.2 (только Windows 7–11, 32 и 64 бит), решение `RealHoliday.slnx`. Программа — один `RealHoliday.exe` около 0,5 МБ, без среды выполнения внутри: .NET Framework 4.7.2 встроен в Windows 10 (1803+) и 11. Версии для macOS не будет.
+  - `src/RealHoliday.Core` — вся логика: разбор файлов, кодировки, окно дат, возраст, склонения, заголовки. Сам проект собирается под .NET 10 только для тестов; в программу эти же исходники компилируются напрямую (см. `RealHoliday.App.csproj`), поэтому код ядра должен собираться и под .NET Framework 4.7.2: без `Span`, `System.Text.Json`, `[GeneratedRegex]`, `Math.Clamp` и т. п. `DateOnly`/`TimeOnly` для .NET Framework — замены в `Polyfills.cs`; `record`/`init`/`required` дают PolySharp. Проверка — `./dev.ps1 build`.
+  - `src/RealHoliday.App` — только интерфейс на WPF: окно, трей (`NotifyIcon` из WinForms), единственный экземпляр, настройки окна (поведение — `docs/SPEC.md`, 4.3). Интерфейс строится в коде; шаблоны стандартных элементов — XAML-строкой в `Styles.cs`, разбираемой при запуске: XAML-компиляции нет, поэтому проект собирается в Linux-контейнере.
+  - `tests/RealHoliday.Core.Tests` — xUnit v3 на Microsoft.Testing.Platform (`global.json`), .NET 10; сценарии S1–S21 из `docs/SPEC.md` — в `CompatibilityScenarioTests.cs`.
 - Delphi-версия поддерживается до функционального паритета. В ней делать только исправления ошибок, без крупного рефакторинга VCL.
 
 ## Сборка и тесты
@@ -23,9 +23,9 @@
 - .NET: **SDK на машину не ставится**, всё выполняется в Docker (образ `mcr.microsoft.com/dotnet/sdk:10.0`, кэш NuGet — в томе `realholiday-nuget`). На хосте не вызывайте `dotnet` напрямую, используйте `./dev.ps1` (внутри `.devcontainer` `dotnet` доступен напрямую):
   - `./dev.ps1 test` — сборка и тесты; запускать после любой правки в `src/` или `tests/`;
   - `./dev.ps1 build` — только сборка;
-  - `./dev.ps1 publish` — самодостаточный `publish/win-x64/RealHoliday.exe`; рядом с ним нужны `option.ini` или `Holiday.txt`.
-- Окно Avalonia из контейнера не показать: интерфейс проверяется запуском опубликованного exe.
-- CI: `.github/workflows/dotnet.yml` выполняет сборку и тесты в том же образе.
+  - `./dev.ps1 publish` — `publish/RealHoliday/RealHoliday.exe` (и `RealHoliday.exe.config` с требованием .NET Framework 4.7.2); рядом с ним нужны `option.ini` или `Holiday.txt`.
+- Окно из контейнера не показать: интерфейс проверяется запуском опубликованного exe. Тесты идут на .NET 10, а программа — на .NET Framework: поведение ядра под .NET Framework проверяется только запуском.
+- CI: `.github/workflows/dotnet.yml` выполняет сборку и тесты в том же образе; `.github/workflows/release.yml` по тегу `vX.Y.Z` (должен совпадать с `<Version>` в `RealHoliday.App.csproj`) собирает zip и выкладывает его в GitHub Releases.
 
 ## Кодировки — важно
 

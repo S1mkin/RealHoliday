@@ -3,15 +3,15 @@ using System.Text.RegularExpressions;
 namespace RealHoliday.Core;
 
 /// <summary>Разбор файла событий по правилам docs/SPEC.md, раздел 1.</summary>
-public static partial class EventFileParser
+public static class EventFileParser
 {
     // ДД.ММ или ДД.ММ.ГГГГ, затем пробелы и текст.
-    [GeneratedRegex(@"^(?<d>[0-9]{2})\.(?<m>[0-9]{2})(?:\.(?<y>[0-9]{4}))?[ \t]+(?<text>.*)$")]
-    private static partial Regex RecordRegex();
+    private static readonly Regex Record = new(
+        @"^(?<d>[0-9]{2})\.(?<m>[0-9]{2})(?:\.(?<y>[0-9]{4}))?[ \t]+(?<text>.*)$", RegexOptions.CultureInvariant);
 
     // Последнее четырёхзначное число без цифры перед ним; после него — только пробелы и . " » )
-    [GeneratedRegex(@"(?<![0-9])(?<y>[0-9]{4})[\s.""»)]*$")]
-    private static partial Regex TrailingYearRegex();
+    private static readonly Regex TrailingYear = new(
+        @"(?<![0-9])(?<y>[0-9]{4})[\s.""»)]*$", RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<EventRecord> Parse(string content, string source, ICollection<LoadMessage> messages)
     {
@@ -20,7 +20,7 @@ public static partial class EventFileParser
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
-            if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
+            if (string.IsNullOrWhiteSpace(line) || line.TrimStart()[0] == '#')
                 continue;
 
             var record = ParseLine(line, source, i + 1);
@@ -34,7 +34,7 @@ public static partial class EventFileParser
 
     internal static EventRecord? ParseLine(string line, string source, int lineNumber)
     {
-        var match = RecordRegex().Match(line);
+        var match = Record.Match(line);
         if (!match.Success)
             return null;
 
@@ -57,7 +57,7 @@ public static partial class EventFileParser
             // 2000 — високосный год: 29.02 допустимо, 31.04 — нет.
             if (day > DateTime.DaysInMonth(2000, month))
                 return null;
-            var trailing = TrailingYearRegex().Match(text);
+            var trailing = TrailingYear.Match(text);
             if (trailing.Success)
                 year = int.Parse(trailing.Groups["y"].Value);
         }

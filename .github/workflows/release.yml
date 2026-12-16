@@ -1,6 +1,6 @@
 name: Release
 
-# Тег v3.0.0 собирает RealHoliday-3.0.0-win-x64.zip и выкладывает его в GitHub Releases.
+# Тег v3.0.0 собирает RealHoliday-3.0.0.zip и выкладывает его в GitHub Releases.
 # Архив затем вручную публикуется в блоге (realadmin.ru).
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # Тот же образ, что и в dev.ps1: exe для Windows собирается кросс-компиляцией.
+    # Тот же образ, что и в dev.ps1: WPF-программа собирается без XAML-компиляции, поэтому и в Linux.
     container: mcr.microsoft.com/dotnet/sdk:10.0
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -31,25 +31,20 @@ jobs:
       - run: dotnet build RealHoliday.slnx
       - run: dotnet test --solution RealHoliday.slnx --no-build
 
-      - name: Publish (same options as dev.ps1 publish)
-        run: >
-          dotnet publish src/RealHoliday.App/RealHoliday.App.csproj
-          -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -p:DebugType=none
-          -o publish/win-x64
+      - name: Build the program (same as dev.ps1 publish)
+        run: dotnet build src/RealHoliday.App/RealHoliday.App.csproj -c Release -p:DebugType=none -o publish/RealHoliday
 
       - name: Pack zip
         run: |
           apt-get update -qq && apt-get install -y -qq zip >/dev/null
           mkdir -p dist/RealHoliday
-          cp publish/win-x64/RealHoliday.exe dist/RealHoliday/
+          cp publish/RealHoliday/RealHoliday.exe publish/RealHoliday/RealHoliday.exe.config dist/RealHoliday/
           cp Holiday.example.txt dist/RealHoliday/Holiday.txt
-          cd dist && zip -r -9 "RealHoliday-$VERSION-win-x64.zip" RealHoliday
+          cd dist && zip -r -9 "RealHoliday-$VERSION.zip" RealHoliday
           ls -l
 
       - uses: softprops/action-gh-release@v2
         with:
           name: RealHoliday ${{ env.VERSION }}
-          files: dist/RealHoliday-${{ env.VERSION }}-win-x64.zip
+          files: dist/RealHoliday-${{ env.VERSION }}.zip
           generate_release_notes: true

@@ -10,9 +10,9 @@ public sealed record Options(IReadOnlyList<string> Files, bool ShowOnlyToday)
         foreach (var raw in content.Split('\n'))
         {
             var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
+            if (line.Length == 0 || line[0] == '#')
                 continue;
-            if (line.StartsWith('_'))
+            if (line[0] == '_')
             {
                 if (line.Equals("_show_holidays_only_today", StringComparison.OrdinalIgnoreCase))
                     onlyToday = true;

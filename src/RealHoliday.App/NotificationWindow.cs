@@ -1,11 +1,10 @@
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Layout;
-using Avalonia.Media;
-using Avalonia.Styling;
-using Avalonia.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using RealHoliday.Core;
+using Forms = System.Windows.Forms;
 
 namespace RealHoliday.App;
 
@@ -19,69 +18,85 @@ internal sealed class NotificationWindow : Window
 
     private readonly DispatcherTimer _closeTimer;
 
-    public NotificationWindow(DailyNotification notification, UiText strings, WindowIcon icon, Action open)
+    public NotificationWindow(DailyNotification notification, UiText strings, Palette palette, Action open)
     {
         Title = strings.NotificationTitle;
-        Icon = icon;
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = false;
-        CanResize = false;
-        WindowDecorations = WindowDecorations.None;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStyle = WindowStyle.None;
+        // Прозрачное окно: видна только скруглённая карточка.
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
         SizeToContent = SizeToContent.Height;
         Width = CardWidth;
-        Background = Brushes.Transparent;
-        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
-        Cursor = new Cursor(StandardCursorType.Hand);
+        Cursor = Cursors.Hand;
+        FontFamily = new FontFamily("Segoe UI");
+        UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-        // У ещё не показанного окна тема не определена: берём тему приложения.
-        var palette = Palette.For(Application.Current?.ActualThemeVariant ?? ThemeVariant.Light);
         var hasToday = notification.Today.Count > 0;
         Content = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette), decorate: false);
 
         _closeTimer = new DispatcherTimer { Interval = Lifetime };
-        _closeTimer.Tick += (_, _) => Close();
-        // Пока указатель над уведомлением, оно не исчезает.
-        PointerEntered += (_, _) => _closeTimer.Stop();
-        PointerExited += (_, _) => _closeTimer.Start();
-        PointerPressed += (_, e) =>
+        _closeTimer.Tick += (_, _) =>
+        {
+            _closeTimer.Stop();
+            Close();
+        };
+        // Пока указатель над уведомлением, оно не исчезает. После закрытия таймер не перезапускается:
+        // иначе он держал бы закрытое окно в памяти.
+        var closed = false;
+        MouseEnter += (_, _) => _closeTimer.Stop();
+        MouseLeave += (_, _) =>
+        {
+            if (!closed)
+                _closeTimer.Start();
+        };
+        MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
             Close();
             open();
         };
-        Opened += (_, _) =>
-        {
-            PlaceInCorner();
-            _closeTimer.Start();
-        };
+        SourceInitialized += (_, _) => _closeTimer.Start();
         // Высота известна только после разметки содержимого: угол пересчитывается при каждом изменении размера.
         SizeChanged += (_, _) => PlaceInCorner();
-        Closed += (_, _) => _closeTimer.Stop();
+        Closed += (_, _) =>
+        {
+            closed = true;
+            _closeTimer.Stop();
+        };
     }
 
-    private Control BuildContent(DailyNotification notification, UiText strings, Palette palette)
+    private UIElement BuildContent(DailyNotification notification, UiText strings, Palette palette)
     {
         var close = new Button
         {
+            Style = (Style)FindResource(Styles.FlatButton),
             Content = "✕",
             FontSize = 11,
-            Padding = new Thickness(6, 2),
-            Background = Brushes.Transparent,
-            Foreground = palette.SecondaryText,
+            Padding = new Thickness(6, 2, 6, 2),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(8, -4, -8, 0),
-            Cursor = new Cursor(StandardCursorType.Arrow),
+            Cursor = Cursors.Arrow,
+            ToolTip = strings.Close,
         };
-        ToolTip.SetTip(close, strings.Close);
-        close.Click += (_, _) => Close();
+        // Щелчок по крестику не должен открывать окно, как щелчок по уведомлению.
+        close.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            Close();
+        };
 
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 2) };
+        var header = CardViews.Columns(GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
+        header.Margin = new Thickness(0, 0, 0, 2);
         header.Children.Add(new TextBlock
         {
             Text = strings.Today,
             FontSize = 16,
-            FontWeight = FontWeight.Bold,
+            FontWeight = FontWeights.Bold,
             Foreground = notification.Today.Count > 0 ? palette.TodayAccent : palette.Accent,
             VerticalAlignment = VerticalAlignment.Center,
         });
@@ -99,16 +114,16 @@ internal sealed class NotificationWindow : Window
         Grid.SetColumn(close, 2);
         header.Children.Add(close);
 
-        var content = new StackPanel { Spacing = 6, Children = { header } };
+        var content = CardViews.Stack(6, header);
         if (notification.Today.Count == 0)
-            content.Children.Add(SecondaryLine(strings.NoEventsToday, palette));
+            CardViews.Add(content, 6, SecondaryLine(strings.NoEventsToday, palette));
         foreach (var shown in notification.Today.Take(DailyNotification.MaxTodayEvents))
-            content.Children.Add(CardViews.EventRow(palette, strings, shown, isToday: true, EventFontSize, selectable: false));
+            CardViews.Add(content, 6, CardViews.EventRow(palette, strings, shown, isToday: true, EventFontSize, selectable: false));
         if (strings.MoreToday(notification) is { } more)
-            content.Children.Add(SecondaryLine(more, palette));
+            CardViews.Add(content, 6, SecondaryLine(more, palette));
         if (strings.TomorrowLine(notification) is { } tomorrow)
         {
-            content.Children.Add(new Border
+            CardViews.Add(content, 6, new Border
             {
                 BorderBrush = palette.CardBorder,
                 BorderThickness = new Thickness(0, 1, 0, 0),
@@ -128,14 +143,14 @@ internal sealed class NotificationWindow : Window
         TextWrapping = TextWrapping.Wrap,
     };
 
-    /// <summary>Правый нижний угол рабочей области основного экрана (над панелью задач).</summary>
+    /// <summary>Правый нижний угол рабочей области основного экрана (над панелью задач), в пикселях.</summary>
     private void PlaceInCorner()
     {
-        if (Screens.Primary is not { } screen)
+        var hwnd = Native.Handle(this);
+        if (hwnd == IntPtr.Zero || Forms.Screen.PrimaryScreen is not { } screen || !Native.GetWindowRect(hwnd, out var rect))
             return;
         var area = screen.WorkingArea;
-        var size = PixelSize.FromSize(Bounds.Size, screen.Scaling);
-        var margin = (int)(ScreenMargin * screen.Scaling);
-        Position = new PixelPoint(area.Right - size.Width - margin, area.Bottom - size.Height - margin);
+        var margin = (int)(ScreenMargin * VisualTreeHelper.GetDpi(this).DpiScaleX);
+        Native.MoveTo(hwnd, area.Right - rect.Width - margin, area.Bottom - rect.Height - margin);
     }
 }

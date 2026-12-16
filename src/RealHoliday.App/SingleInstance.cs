@@ -2,7 +2,7 @@ namespace RealHoliday.App;
 
 /// <summary>
 /// Один экземпляр программы на пользователя. Повторный запуск просит первый экземпляр показать окно.
-/// Сигнал активации — именованное событие Windows; на других ОС второй экземпляр просто завершается.
+/// Сигнал активации — именованное событие Windows.
 /// </summary>
 internal sealed class SingleInstance : IDisposable
 {
@@ -10,9 +10,9 @@ internal sealed class SingleInstance : IDisposable
     private const string ActivateEventName = @"Local\RealHoliday.Activate";
 
     private readonly Mutex _mutex;
-    private readonly EventWaitHandle? _activate;
+    private readonly EventWaitHandle _activate;
 
-    private SingleInstance(Mutex mutex, EventWaitHandle? activate)
+    private SingleInstance(Mutex mutex, EventWaitHandle activate)
     {
         _mutex = mutex;
         _activate = activate;
@@ -26,16 +26,11 @@ internal sealed class SingleInstance : IDisposable
             mutex.Dispose();
             return null;
         }
-        var activate = OperatingSystem.IsWindows()
-            ? new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName)
-            : null;
-        return new SingleInstance(mutex, activate);
+        return new SingleInstance(mutex, new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName));
     }
 
     public static void SignalFirstInstance()
     {
-        if (!OperatingSystem.IsWindows())
-            return;
         if (EventWaitHandle.TryOpenExisting(ActivateEventName, out var handle))
         {
             using (handle)
@@ -46,8 +41,6 @@ internal sealed class SingleInstance : IDisposable
     /// <summary>Вызывает <paramref name="onActivate"/> в фоновом потоке при каждом повторном запуске.</summary>
     public void ListenForActivation(Action onActivate)
     {
-        if (_activate is null)
-            return;
         var thread = new Thread(() =>
         {
             try
@@ -65,7 +58,7 @@ internal sealed class SingleInstance : IDisposable
 
     public void Dispose()
     {
-        _activate?.Dispose();
+        _activate.Dispose();
         _mutex.ReleaseMutex();
         _mutex.Dispose();
     }

@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Здесь ядро собирается под .NET 10 для тестов. Программа (.NET Framework 4.7.2) компилирует
+       эти же исходники прямо в RealHoliday.exe, см. RealHoliday.App.csproj. -->
   <ItemGroup>
     <InternalsVisibleTo Include="RealHoliday.Core.Tests" />
   </ItemGroup>
