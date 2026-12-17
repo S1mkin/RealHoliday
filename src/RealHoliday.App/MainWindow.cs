@@ -136,9 +136,9 @@ internal sealed class MainWindow : Window
             },
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
-            MinWidth = 120,
+            MinWidth = 150,
             Height = 36,
-            Padding = new Thickness(22, 0, 22, 0),
+            Padding = new Thickness(30, 0, 30, 0),
             IsDefault = true,
             ToolTip = Strings.OkTip,
         };
@@ -160,6 +160,15 @@ internal sealed class MainWindow : Window
         bottom.Children.Add(_link);
         _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
 
+        var scroller = new ScrollViewer
+        {
+            Content = _cards,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
+        SmoothScroll.Attach(scroller);
+
         DockPanel.SetDock(_periodRow, Dock.Top);
         DockPanel.SetDock(_bottomPanel, Dock.Bottom);
         // Предупреждения вне прокрутки: длинный список не должен их прятать.
@@ -171,13 +180,7 @@ internal sealed class MainWindow : Window
                 _periodRow,
                 _bottomPanel,
                 _messagesPanel,
-                new ScrollViewer
-                {
-                    Content = _cards,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    Focusable = false,
-                },
+                scroller,
             },
         };
         // Ширина клиентской области, как в legacy: узкое окно прячет ссылку.
