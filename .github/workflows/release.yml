@@ -1,6 +1,6 @@
 name: Release
 
-# Тег v3.0.0 собирает RealHoliday-3.0.0.zip и выкладывает его в GitHub Releases.
+# Тег vX.Y.Z собирает RealHoliday-X.Y.Z.zip (программа, пример Holiday.txt, «Праздники РФ.txt» и option.ini) и выкладывает его в GitHub Releases.
 # Архив затем вручную публикуется в блоге (realadmin.ru).
 on:
   push:
@@ -36,12 +36,16 @@ jobs:
 
       - name: Pack zip
         run: |
-          apt-get update -qq && apt-get install -y -qq zip >/dev/null
           mkdir -p dist/RealHoliday
           cp publish/RealHoliday/RealHoliday.exe publish/RealHoliday/RealHoliday.exe.config dist/RealHoliday/
           cp Holiday.example.txt dist/RealHoliday/Holiday.txt
-          cd dist && zip -r -9 "RealHoliday-$VERSION.zip" RealHoliday
-          ls -l
+          cp "Праздники РФ.txt" dist/RealHoliday/
+          # option.ini: сначала свои события, потом праздники (в пределах дня порядок — по файлам).
+          printf '%s\r\n' 'Holiday.txt' 'Праздники РФ.txt' > dist/RealHoliday/option.ini
+          # Упаковка средствами .NET (pwsh есть в образе SDK): имя с кириллицей записывается в UTF-8 с флагом UTF-8,
+          # и Проводник Windows 10/11 распаковывает его правильно. Info-ZIP из Debian флаг не ставит — имя портится.
+          pwsh -NoProfile -Command "[IO.Compression.ZipFile]::CreateFromDirectory('dist/RealHoliday', 'dist/RealHoliday-$VERSION.zip', [IO.Compression.CompressionLevel]::SmallestSize, \$true)"
+          ls -l dist
 
       - uses: softprops/action-gh-release@v2
         with:
