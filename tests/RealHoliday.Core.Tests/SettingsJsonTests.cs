@@ -76,4 +76,18 @@ public class SettingsJsonTests
             "  \"days\": 7,\n  \"notifications\": true,\n  \"notifyAt\": \"09:00\",\n  \"language\": \"ru\"\n}",
             json.Replace("\r\n", "\n"));
     }
+
+    [Theory]
+    [InlineData("""{"theme": "dark"}""", "dark"), InlineData("""{"theme": "Light"}""", "light")]
+    [InlineData("""{"theme": "blue"}""", null), InlineData("""{"theme": 1}""", null), InlineData("{}", null)]
+    public void ThemeIsLightDarkOrSystem(string json, string? theme) =>
+        Assert.Equal(theme, WindowSettings.Parse(json).Theme);
+
+    [Fact]
+    public void ThemeRoundTrips()
+    {
+        var json = (WindowSettings.Default with { Theme = WindowSettings.DarkTheme }).ToJson();
+        Assert.Contains("\"theme\": \"dark\"", json);
+        Assert.Equal(WindowSettings.DarkTheme, WindowSettings.Parse(json).Theme);
+    }
 }

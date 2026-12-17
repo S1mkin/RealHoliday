@@ -386,6 +386,7 @@ internal sealed class Palette
     {
         resources["Rh.Text"] = Text;
         resources["Rh.Secondary"] = SecondaryText;
+        resources["Rh.Window"] = WindowBackground;
         resources["Rh.Card"] = CardBackground;
         resources["Rh.Border"] = CardBorder;
         resources["Rh.Accent"] = Accent;

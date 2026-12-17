@@ -81,6 +81,58 @@ public abstract class UiText
     /// <summary>Название размера шрифта из <see cref="WindowSettings.FontPresets"/> по его номеру.</summary>
     public abstract string FontPresetName(int index);
 
+    // Окно настроек.
+
+    /// <summary>Языки в списке выбора: код и название на самом этом языке.</summary>
+    public static IReadOnlyList<KeyValuePair<string, string>> Languages { get; } =
+        [new("ru", "Русский"), new("en", "English")];
+
+    public abstract string MenuSettings { get; }
+    public abstract string SettingsTip { get; }
+    public abstract string SettingsTitle { get; }
+    public abstract string SectionFiles { get; }
+    public abstract string SectionNotifications { get; }
+    public abstract string SectionAppearance { get; }
+    public abstract string SectionStartup { get; }
+    public abstract string AddFile { get; }
+    public abstract string AddFileTitle { get; }
+    public abstract string TextFilesFilter { get; }
+    public abstract string OpenFile { get; }
+    public abstract string RemoveFileTip { get; }
+    public abstract string MoveUpTip { get; }
+    public abstract string MoveDownTip { get; }
+    public abstract string FilesHint { get; }
+    public abstract string NoFiles { get; }
+
+    /// <summary>Строка состояния файла: «102 события», «файл не найден», «2 события · строк с ошибками: 1».</summary>
+    public string FileStatusLine(FileStatus status)
+    {
+        if (!status.Found)
+            return status.Problems.Any(p => p.Kind == LoadMessageKind.FileReadError) ? FileUnreadable : FileMissing;
+        var unparsed = status.Problems.Count(p => p.Kind == LoadMessageKind.UnparsedLine);
+        return unparsed > 0 ? $"{EventCount(status.Events)} · {UnparsedLines(unparsed)}" : EventCount(status.Events);
+    }
+
+    protected abstract string FileMissing { get; }
+    protected abstract string FileUnreadable { get; }
+    protected abstract string EventCount(int count);
+    protected abstract string UnparsedLines(int count);
+
+    public abstract string OptionsSaveError(string error);
+    public abstract string OptionsReadError(string error);
+    public abstract string OnlyToday { get; }
+    public abstract string NotificationsToggle { get; }
+    public abstract string NotifyTime { get; }
+    public abstract string NotifyTimeHint { get; }
+    public abstract string Theme { get; }
+    public abstract string ThemeSystem { get; }
+    public abstract string ThemeLight { get; }
+    public abstract string ThemeDark { get; }
+    public abstract string LanguageLabel { get; }
+    public abstract string LanguageSystem { get; }
+    public abstract string Done { get; }
+    public abstract string AppliedImmediately { get; }
+
     // Сообщения о проблемах с файлами.
 
     public string Format(LoadMessage message) => message.Kind switch
@@ -145,6 +197,41 @@ internal sealed class RussianUiText : UiText
     public override string MenuExit => "Выход";
     public override string FontPresetName(int index) => FontPresets[index];
 
+    public override string MenuSettings => "Настройки…";
+    public override string SettingsTip => "Настройки";
+    public override string SettingsTitle => "Настройки RealHoliday";
+    public override string SectionFiles => "Списки событий";
+    public override string SectionNotifications => "Уведомления";
+    public override string SectionAppearance => "Внешний вид";
+    public override string SectionStartup => "Запуск";
+    public override string AddFile => "Добавить файл…";
+    public override string AddFileTitle => "Добавить список событий";
+    public override string TextFilesFilter => "Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*";
+    public override string OpenFile => "Открыть";
+    public override string RemoveFileTip => "Убрать из списка (сам файл не удаляется)";
+    public override string MoveUpTip => "Выше";
+    public override string MoveDownTip => "Ниже";
+    public override string FilesHint => "События одного дня идут в порядке файлов. Список хранится в option.ini рядом с программой.";
+    public override string NoFiles => "Нет ни одного файла — добавьте список событий.";
+    protected override string FileMissing => "файл не найден";
+    protected override string FileUnreadable => "не удалось прочитать файл";
+    protected override string EventCount(int count) => RussianText.Events(count);
+    protected override string UnparsedLines(int count) => $"строк с ошибками: {count}";
+    public override string OptionsSaveError(string error) => $"Не удалось сохранить option.ini: {error}";
+    public override string OptionsReadError(string error) => $"Не удалось прочитать option.ini: {error} Список можно будет изменить, когда файл станет доступен.";
+    public override string OnlyToday => "Показывать только события сегодня";
+    public override string NotificationsToggle => "Утреннее уведомление о событиях сегодня и завтра";
+    public override string NotifyTime => "Время уведомления";
+    public override string NotifyTimeHint => "Показывается, если окно спрятано в трей";
+    public override string Theme => "Тема";
+    public override string ThemeSystem => "Как в Windows";
+    public override string ThemeLight => "Светлая";
+    public override string ThemeDark => "Тёмная";
+    public override string LanguageLabel => "Язык";
+    public override string LanguageSystem => "Как в Windows";
+    public override string Done => "Готово";
+    public override string AppliedImmediately => "Изменения применяются сразу";
+
     protected override string UnparsedLine(string file, int line, string text) => $"{file}, строка {line}: не удалось разобрать запись «{text}»";
     protected override string NoEventFiles(string optionsFile) => $"В {optionsFile} не указано ни одного файла событий";
     protected override string FileNotFound(string path) => $"Не найден файл событий: {path}";
@@ -199,6 +286,41 @@ internal sealed class EnglishUiText : UiText
     public override string MenuAutostart => "Start with Windows";
     public override string MenuExit => "Exit";
     public override string FontPresetName(int index) => FontPresets[index];
+
+    public override string MenuSettings => "Settings…";
+    public override string SettingsTip => "Settings";
+    public override string SettingsTitle => "RealHoliday settings";
+    public override string SectionFiles => "Event lists";
+    public override string SectionNotifications => "Notifications";
+    public override string SectionAppearance => "Appearance";
+    public override string SectionStartup => "Startup";
+    public override string AddFile => "Add file…";
+    public override string AddFileTitle => "Add an event list";
+    public override string TextFilesFilter => "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+    public override string OpenFile => "Open";
+    public override string RemoveFileTip => "Remove from the list (the file itself is kept)";
+    public override string MoveUpTip => "Move up";
+    public override string MoveDownTip => "Move down";
+    public override string FilesHint => "Events of the same day follow the order of the files. The list is kept in option.ini next to the program.";
+    public override string NoFiles => "No files yet — add an event list.";
+    protected override string FileMissing => "file not found";
+    protected override string FileUnreadable => "cannot read the file";
+    protected override string EventCount(int count) => count == 1 ? "1 event" : $"{count} events";
+    protected override string UnparsedLines(int count) => count == 1 ? "1 line not recognized" : $"{count} lines not recognized";
+    public override string OptionsSaveError(string error) => $"Could not save option.ini: {error}";
+    public override string OptionsReadError(string error) => $"Could not read option.ini: {error} The list can be changed once the file is available again.";
+    public override string OnlyToday => "Show only today's events";
+    public override string NotificationsToggle => "Morning notification about today's and tomorrow's events";
+    public override string NotifyTime => "Notification time";
+    public override string NotifyTimeHint => "Shown when the window is hidden in the tray";
+    public override string Theme => "Theme";
+    public override string ThemeSystem => "As in Windows";
+    public override string ThemeLight => "Light";
+    public override string ThemeDark => "Dark";
+    public override string LanguageLabel => "Language";
+    public override string LanguageSystem => "As in Windows";
+    public override string Done => "Done";
+    public override string AppliedImmediately => "Changes apply immediately";
 
     protected override string UnparsedLine(string file, int line, string text) => $"{file}, line {line}: could not parse \"{text}\"";
     protected override string NoEventFiles(string optionsFile) => $"{optionsFile} does not list any event files";

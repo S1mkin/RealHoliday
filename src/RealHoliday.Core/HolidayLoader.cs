@@ -16,6 +16,11 @@ public sealed class PhysicalFileReader : IFileReader
 
 public sealed record LoadResult(IReadOnlyList<EventRecord> Events, bool ShowOnlyToday, IReadOnlyList<LoadMessage> Messages);
 
+/// <summary>Состояние одного файла событий для окна настроек.</summary>
+/// <param name="Events">Сколько записей удалось разобрать.</param>
+/// <param name="Problems">Сообщения о файле: не найден, не читается, строки с ошибками.</param>
+public sealed record FileStatus(string File, string FullPath, bool Found, int Events, IReadOnlyList<LoadMessage> Problems);
+
 /// <summary>Читает option.ini и файлы событий; относительные пути отсчитываются от папки программы.</summary>
 public sealed class HolidayLoader(IFileReader files)
 {
@@ -35,7 +40,7 @@ public sealed class HolidayLoader(IFileReader files)
         var events = new List<EventRecord>();
         foreach (var file in options.Files)
         {
-            var path = Path.IsPathRooted(file) ? file : Path.Combine(programDirectory, file);
+            var path = FullPath(programDirectory, file);
             var bytes = TryRead(path, messages);
             if (bytes is null)
                 continue;
@@ -43,6 +48,19 @@ public sealed class HolidayLoader(IFileReader files)
         }
         return new LoadResult(events, options.ShowOnlyToday, messages);
     }
+
+    /// <summary>Читает один файл из option.ini так же, как <see cref="Load"/>.</summary>
+    public FileStatus Inspect(string programDirectory, string file)
+    {
+        var messages = new List<LoadMessage>();
+        var path = FullPath(programDirectory, file);
+        var bytes = TryRead(path, messages);
+        var events = bytes is null ? 0 : EventFileParser.Parse(TextFileDecoder.Decode(bytes), file, messages).Count;
+        return new FileStatus(file, path, bytes is not null, events, messages);
+    }
+
+    public static string FullPath(string programDirectory, string file) =>
+        Path.IsPathRooted(file) ? file : Path.Combine(programDirectory, file);
 
     private byte[]? TryRead(string path, List<LoadMessage> messages)
     {

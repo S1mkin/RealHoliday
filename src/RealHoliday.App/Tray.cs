@@ -14,31 +14,32 @@ internal sealed class Tray : IDisposable
 
     public Tray(MainWindow window)
     {
-        var strings = window.Strings;
         var fontItems = new List<(Forms.MenuItem Item, int Size)>();
-        var fontMenu = new Forms.MenuItem(strings.MenuFontSize);
+        var fontMenu = new Forms.MenuItem();
         for (var i = 0; i < WindowSettings.FontPresets.Count; i++)
         {
             var size = WindowSettings.FontPresets[i];
-            var item = new Forms.MenuItem(strings.FontPresetName(i)) { RadioCheck = true };
+            var item = new Forms.MenuItem { RadioCheck = true };
             item.Click += (_, _) => window.SetListFontSize(size);
             fontMenu.MenuItems.Add(item);
             fontItems.Add((item, size));
         }
 
-        var notifications = new Forms.MenuItem(strings.MenuNotifications);
+        var notifications = new Forms.MenuItem();
         notifications.Click += (_, _) => window.NotificationsEnabled = !window.NotificationsEnabled;
-        var preview = new Forms.MenuItem(strings.MenuShowNotification);
+        var preview = new Forms.MenuItem();
         preview.Click += (_, _) => window.ShowNotificationNow();
-        var exit = new Forms.MenuItem(strings.MenuExit);
+        var exit = new Forms.MenuItem();
         exit.Click += (_, _) => window.Close();
+        var settings = new Forms.MenuItem();
+        settings.Click += (_, _) => window.OpenSettings();
 
         var menu = new Forms.ContextMenu();
-        menu.MenuItems.AddRange([fontMenu, notifications, preview]);
+        menu.MenuItems.AddRange([settings, new Forms.MenuItem("-"), fontMenu, notifications, preview]);
         Forms.MenuItem? autostart = null;
         if (Autostart.ExePath is not null)
         {
-            autostart = new Forms.MenuItem(strings.MenuAutostart);
+            autostart = new Forms.MenuItem();
             // Галочка показывает то, что действительно записано в реестре.
             autostart.Click += (_, _) => Autostart.TrySet(!Autostart.IsEnabled);
             menu.MenuItems.Add(autostart);
@@ -50,6 +51,17 @@ internal sealed class Tray : IDisposable
         // запись автозапуска — снаружи.
         menu.Popup += (_, _) =>
         {
+            // Тексты — тоже здесь: язык мог смениться в окне настроек.
+            var strings = window.Strings;
+            settings.Text = strings.MenuSettings;
+            fontMenu.Text = strings.MenuFontSize;
+            for (var i = 0; i < fontItems.Count; i++)
+                fontItems[i].Item.Text = strings.FontPresetName(i);
+            notifications.Text = strings.MenuNotifications;
+            preview.Text = strings.MenuShowNotification;
+            exit.Text = strings.MenuExit;
+            if (autostart is not null)
+                autostart.Text = strings.MenuAutostart;
             notifications.Checked = window.NotificationsEnabled;
             if (autostart is not null)
                 autostart.Checked = Autostart.IsEnabled;

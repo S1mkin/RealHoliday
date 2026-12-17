@@ -13,6 +13,10 @@ internal static class Styles
     public const string AccentButton = "Rh.AccentButton";
     public const string FlatButton = "Rh.FlatButton";
     public const string SelectableText = "Rh.SelectableText";
+    public const string Toggle = "Rh.Toggle";
+    public const string Segment = "Rh.Segment";
+    public const string Input = "Rh.Input";
+    public const string OutlineButton = "Rh.OutlineButton";
 
     public static void Load(Application app) =>
         app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Xaml));
@@ -242,6 +246,114 @@ internal static class Styles
               <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                   <AdornerDecorator x:Name="PART_ContentHost" Margin="-2,0"/>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+
+          <!-- Окно настроек: переключатель «вкл/выкл». -->
+          <Style x:Key="Rh.Toggle" TargetType="CheckBox">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                  <Border x:Name="track" Width="40" Height="22" CornerRadius="11" Background="{DynamicResource Rh.ScrollThumb}">
+                    <Ellipse x:Name="knob" Width="16" Height="16" Fill="White" HorizontalAlignment="Left" Margin="3,0"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="track" Property="Background" Value="{DynamicResource Rh.Button}"/>
+                      <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                      <Setter TargetName="track" Property="Opacity" Value="0.5"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+
+          <!-- Окно настроек: сегмент выбора темы. -->
+          <Style x:Key="Rh.Segment" TargetType="RadioButton">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Rh.Secondary}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                  <Border x:Name="bd" CornerRadius="6" Padding="11,4" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource Rh.Text}"/>
+                    </Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="bd" Property="Background" Value="{DynamicResource Rh.Card}"/>
+                      <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Rh.Border}"/>
+                      <Setter Property="Foreground" Value="{DynamicResource Rh.Text}"/>
+                      <Setter Property="FontWeight" Value="SemiBold"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+
+          <!-- Окно настроек: поле ввода (время уведомления). -->
+          <Style x:Key="Rh.Input" TargetType="TextBox">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Rh.Text}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Rh.Text}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource Rh.Accent}"/>
+            <Setter Property="Background" Value="{DynamicResource Rh.Card}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Rh.Border}"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                  <Border x:Name="bd" CornerRadius="8" BorderThickness="1" Padding="8,4"
+                          Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                      <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Rh.Accent}"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+
+          <!-- Окно настроек: обычная кнопка с рамкой («Добавить файл…», «−» и «+» у шрифта). -->
+          <Style x:Key="Rh.OutlineButton" TargetType="Button">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Rh.Text}"/>
+            <Setter Property="Background" Value="{DynamicResource Rh.Card}"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                  <Border x:Name="bd" CornerRadius="8" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                          Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Rh.Border}">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="bd" Property="Background" Value="{DynamicResource Rh.Hover}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                      <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
                 </ControlTemplate>
               </Setter.Value>
             </Setter>

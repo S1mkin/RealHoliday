@@ -5,8 +5,9 @@ namespace RealHoliday.Core;
 /// <summary>Положение и размер окна, размер шрифта, период показа, уведомления (docs/SPEC.md, 4.2). Любое значение может отсутствовать.</summary>
 /// <param name="NotifyAt">Время утреннего уведомления в минутах от полуночи (по умолчанию 9:00).</param>
 /// <param name="Language">Язык интерфейса («ru», «en»); null — как в системе.</param>
+/// <param name="Theme">Тема: «light» или «dark»; null — как в Windows.</param>
 public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays,
-    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt, string? Language = null)
+    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt, string? Language = null, string? Theme = null)
 {
     public const int DefaultNotifyAt = 9 * 60;
     public const int DefaultFontSize = 16;
@@ -51,7 +52,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             ValidDays(Get<FlatJson.JsonNumber>(root, "days")?.AsInt()),
             Get<bool>(root, "notifications") ?? true,
             ParseTime(root.TryGetValue("notifyAt", out var at) ? at as string : null) ?? DefaultNotifyAt,
-            ValidLanguage(root.TryGetValue("language", out var lang) ? lang as string : null));
+            ValidLanguage(root.TryGetValue("language", out var lang) ? lang as string : null),
+            ValidTheme(root.TryGetValue("theme", out var theme) ? theme as string : null));
     }
 
     public string ToJson()
@@ -64,8 +66,9 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
         json.Number("fontSize", FontSize)
             .Number("days", Days)
             .Bool("notifications", Notifications)
-            .String("notifyAt", string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", NotifyAt / 60, NotifyAt % 60));
+            .String("notifyAt", FormatTime(NotifyAt));
         if (Language is { } language) json.String("language", language);
+        if (Theme is { } theme) json.String("theme", theme);
         return json.ToString();
     }
 
@@ -109,7 +112,7 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
         days is { } d && UpcomingEvents.DayChoices.Contains(d) ? d : UpcomingEvents.DefaultDays;
 
     /// <summary>«9:00» или «09:00» → минуты от полуночи; иначе null.</summary>
-    private static int? ParseTime(string? text)
+    public static int? ParseTime(string? text)
     {
         if (text is null)
             return null;
@@ -120,6 +123,20 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
         var minute = int.Parse(text.Substring(colon + 1), CultureInfo.InvariantCulture);
         return hour < 24 && minute < 60 ? hour * 60 + minute : null;
     }
+
+    /// <summary>Минуты от полуночи → «09:00».</summary>
+    public static string FormatTime(int minutes) =>
+        string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}", minutes / 60, minutes % 60);
+
+    public const string LightTheme = "light";
+    public const string DarkTheme = "dark";
+
+    private static string? ValidTheme(string? text) => text?.Trim().ToLowerInvariant() switch
+    {
+        LightTheme => LightTheme,
+        DarkTheme => DarkTheme,
+        _ => null,
+    };
 
     /// <summary>Двухбуквенный код языка в нижнем регистре; пустое или странное значение — null (язык системы).</summary>
     private static string? ValidLanguage(string? text) =>

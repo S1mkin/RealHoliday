@@ -24,7 +24,7 @@ internal sealed class MainWindow : Window
     private readonly TextBox _messages;
     private readonly Border _bottomPanel;
     /// <summary>Тексты интерфейса на языке пользователя (docs/SPEC.md, 4.6).</summary>
-    public UiText Strings { get; }
+    public UiText Strings { get; private set; }
 
     private readonly Border _link;
     private readonly TextBlock _linkText = new()
@@ -47,6 +47,10 @@ internal sealed class MainWindow : Window
     };
     private bool _linkHover;
     private readonly Button _okButton;
+    private readonly TextBlock _okText;
+    private readonly ComboBox _period;
+    private readonly Button _settingsButton;
+    private SettingsWindow? _settingsWindow;
     private readonly Border _okShadow;
     private readonly TextBlock _periodLabel;
     private readonly StackPanel _periodRow;
@@ -74,7 +78,7 @@ internal sealed class MainWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         _settings = SettingsLocation.Load();
-        Strings = UiText.For(_settings.Language ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        Strings = StringsFor(_settings);
         if (_settings is { Left: { } left, Top: { } top } && IsOnScreen(left, top))
             WindowStartupLocation = WindowStartupLocation.Manual;
 
@@ -91,7 +95,7 @@ internal sealed class MainWindow : Window
         _link = CreateLink();
 
         _periodLabel = new TextBlock { Text = Strings.PeriodLabel, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        var period = new ComboBox
+        var period = _period = new ComboBox
         {
             FontSize = 13,
             MinWidth = 96,
@@ -131,7 +135,7 @@ internal sealed class MainWindow : Window
                         VerticalAlignment = VerticalAlignment.Center,
                         Margin = new Thickness(0, 0, 8, 0),
                     },
-                    new TextBlock { Text = Strings.Ok, VerticalAlignment = VerticalAlignment.Center },
+                    (_okText = new TextBlock { Text = Strings.Ok, VerticalAlignment = VerticalAlignment.Center }),
                 },
             },
             FontSize = 14,
@@ -156,6 +160,19 @@ internal sealed class MainWindow : Window
         bottom.Margin = new Thickness(14, 10, 14, 10);
         Grid.SetColumn(ok, 1);
         bottom.Children.Add(ok);
+        // Шестерёнка — символ из Segoe UI Symbol: шрифт есть и в Windows 7.
+        _settingsButton = new Button
+        {
+            Style = (Style)FindResource(Styles.FlatButton),
+            Content = new TextBlock { Text = "\u2699", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 18 },
+            Padding = new Thickness(8, 2, 8, 4),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = Strings.SettingsTip,
+        };
+        _settingsButton.Click += (_, _) => OpenSettings();
+        bottom.Children.Add(_settingsButton);
         Grid.SetColumn(_link, 2);
         bottom.Children.Add(_link);
         _bottomPanel = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bottom };
@@ -222,7 +239,7 @@ internal sealed class MainWindow : Window
         Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
 
         // Сначала цвета, затем одна отрисовка карточек в Reload.
-        _dark = SystemTheme.IsDark;
+        _dark = ResolveDark();
         ApplyThemeColors();
         Reload();
     }
@@ -306,16 +323,96 @@ internal sealed class MainWindow : Window
     {
         if (e.Category != UserPreferenceCategory.General)
             return;
-        Dispatcher.BeginInvoke(new Action(() =>
+        Dispatcher.BeginInvoke(new Action(ApplyTheme));
+    }
+
+    private bool ResolveDark() => _settings.Theme switch
+    {
+        WindowSettings.LightTheme => false,
+        WindowSettings.DarkTheme => true,
+        _ => SystemTheme.IsDark,
+    };
+
+    /// <summary>Тёмная ли сейчас тема (выбранная в настройках или системная).</summary>
+    public bool IsDark => _dark;
+
+    /// <summary>Цвета текущей темы.</summary>
+    public Palette Palette => _palette;
+
+    /// <summary>Тема сменилась: окно настроек перекрашивает заголовок.</summary>
+    public event Action? ThemeChanged;
+
+    private void ApplyTheme()
+    {
+        var dark = ResolveDark();
+        if (dark == _dark)
+            return;
+        _dark = dark;
+        ApplyThemeColors();
+        RenderCards();
+        Native.SetDarkTitleBar(this, _dark);
+        ThemeChanged?.Invoke();
+    }
+
+    // ---- Настройки из окна настроек: применяются и сохраняются сразу (docs/SPEC.md, 4.7). ----
+
+    public WindowSettings Settings => _settings;
+
+    /// <summary>Язык сменился: окно настроек и меню трея берут новые тексты.</summary>
+    public event Action? LanguageChanged;
+
+    private void Save(WindowSettings settings)
+    {
+        _settings = settings;
+        _settings.TrySave(SettingsLocation.FilePath);
+    }
+
+    public void SetNotifyAt(int minutes) => Save(_settings with { NotifyAt = minutes });
+
+    public void SetTheme(string? theme)
+    {
+        Save(_settings with { Theme = theme });
+        ApplyTheme();
+    }
+
+    public void SetLanguage(string? language)
+    {
+        Save(_settings with { Language = language });
+        var strings = StringsFor(_settings);
+        if (strings == Strings)
+            return;
+        Strings = strings;
+        _periodLabel.Text = Strings.PeriodLabel;
+        var index = _period.SelectedIndex;
+        _period.ItemsSource = UpcomingEvents.DayChoices.Select(Strings.Days).ToList();
+        _period.SelectedIndex = index;
+        _period.ToolTip = Strings.PeriodTip;
+        _okText.Text = Strings.Ok;
+        _okButton.ToolTip = Strings.OkTip;
+        _link.ToolTip = Strings.LinkTip;
+        _settingsButton.ToolTip = Strings.SettingsTip;
+        Reload();
+        LanguageChanged?.Invoke();
+    }
+
+    private static UiText StringsFor(WindowSettings settings) =>
+        UiText.For(settings.Language ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+
+    /// <summary>Перечитать файлы событий: option.ini изменён в окне настроек.</summary>
+    public void ReloadEvents() => Reload();
+
+    public void OpenSettings()
+    {
+        if (_settingsWindow is not null)
         {
-            var dark = SystemTheme.IsDark;
-            if (dark == _dark)
-                return;
-            _dark = dark;
-            ApplyThemeColors();
-            RenderCards();
-            Native.SetDarkTitleBar(this, _dark);
-        }));
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+                _settingsWindow.WindowState = WindowState.Normal;
+            _settingsWindow.Activate();
+            return;
+        }
+        _settingsWindow = new SettingsWindow(this);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
     }
 
     /// <summary>Выбирает палитру под светлую или тёмную тему системы; карточки перерисовывает вызывающий.</summary>
@@ -457,6 +554,7 @@ internal sealed class MainWindow : Window
     {
         _notifyTimer.Stop();
         _notification?.Close();
+        _settingsWindow?.Close();
         // У свёрнутого или развёрнутого окна положение и размер не те, что нужно восстановить: храним только шрифт.
         var hwnd = Native.Handle(this);
         if (WindowState == WindowState.Normal && hwnd != IntPtr.Zero
