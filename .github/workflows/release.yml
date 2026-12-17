@@ -1,6 +1,6 @@
 name: Release
 
-# Тег vX.Y.Z собирает RealHoliday-X.Y.Z.zip (программа, пример Holiday.txt, «Праздники РФ.txt» и option.ini) и выкладывает его в GitHub Releases.
+# Тег vX.Y.Z собирает RealHoliday-X.Y.Z.zip (программа, пример Holiday.txt, «Праздники РФ.txt», option.ini и «Инструкция.txt») и выкладывает его в GitHub Releases.
 # Архив затем вручную публикуется в блоге (realadmin.ru).
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
           mkdir -p dist/RealHoliday
           cp publish/RealHoliday/RealHoliday.exe publish/RealHoliday/RealHoliday.exe.config dist/RealHoliday/
           cp Holiday.example.txt dist/RealHoliday/Holiday.txt
-          cp "Праздники РФ.txt" dist/RealHoliday/
+          cp "Праздники РФ.txt" "Инструкция.txt" dist/RealHoliday/
           # option.ini: сначала свои события, потом праздники (в пределах дня порядок — по файлам).
           printf '%s\r\n' 'Holiday.txt' 'Праздники РФ.txt' > dist/RealHoliday/option.ini
           # Упаковка средствами .NET (pwsh есть в образе SDK): имя с кириллицей записывается в UTF-8 с флагом UTF-8,
