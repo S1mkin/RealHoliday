@@ -87,6 +87,29 @@ internal static class Native
         return System.Drawing.Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath)
             ?? System.Drawing.SystemIcons.Application;
     }
+
+    /// <summary>Тот же значок с красной точкой в правом нижнем углу: сегодня есть события.</summary>
+    public static System.Drawing.Icon WithDot(System.Drawing.Icon icon)
+    {
+        using var bitmap = icon.ToBitmap();
+        using (var g = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var size = bitmap.Width * 0.46f;
+            var x = bitmap.Width - size;
+            var y = bitmap.Height - size;
+            // Белый ободок отделяет точку от рисунка на светлой и на тёмной панели задач.
+            g.FillEllipse(System.Drawing.Brushes.White, x, y, size - 0.5f, size - 0.5f);
+            var ring = Math.Max(1f, bitmap.Width / 16f);
+            using var red = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0xE1, 0x1D, 0x48));
+            g.FillEllipse(red, x + ring, y + ring, size - 0.5f - 2 * ring, size - 0.5f - 2 * ring);
+        }
+        var handle = bitmap.GetHicon();
+        using var temporary = System.Drawing.Icon.FromHandle(handle);
+        var copy = (System.Drawing.Icon)temporary.Clone();
+        DestroyIcon(handle);
+        return copy;
+    }
 }
 
 /// <summary>Светлая или тёмная тема приложений Windows (Параметры → Персонализация → Цвета).</summary>

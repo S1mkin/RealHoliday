@@ -41,6 +41,9 @@ public abstract class UiText
 
     public abstract string NoUpcomingEvents(int days);
     public abstract string NoEventsToday { get; }
+
+    /// <summary>Подпись над карточкой ближайшего события, когда в выбранном периоде пусто.</summary>
+    public abstract string NextEvent { get; }
     public abstract string PeriodLabel { get; }
     public abstract string PeriodTip { get; }
     public abstract string Ok { get; }
@@ -61,12 +64,39 @@ public abstract class UiText
     {
         if (n.Tomorrow.Count == 0)
             return null;
-        var shown = string.Join(", ", n.Tomorrow.Take(DailyNotification.MaxTomorrowEvents).Select(e => e.Record.Text));
+        var shown = string.Join(", ", n.Tomorrow.Take(DailyNotification.MaxTomorrowEvents).Select(e => e.Caption.Title));
         return n.TomorrowOverflow > 0
             ? $"{TomorrowPrefix} {shown} {MoreEvents(n.TomorrowOverflow)}"
             : $"{TomorrowPrefix} {shown}";
     }
 
+    /// <summary>Самая длинная подсказка значка в трее: с более длинной .NET Framework выбрасывает исключение.</summary>
+    public const int MaxTrayTip = 63;
+
+    /// <summary>
+    /// Подсказка значка в трее: «Сегодня: Мел Гибсон, 70 лет и ещё 2 события», без событий сегодня — «Завтра: …»,
+    /// иначе «Сегодня событий нет». Длинное название сокращается, возраст и число событий остаются.
+    /// </summary>
+    public string TrayTip(DailyNotification n)
+    {
+        var (prefix, events) = n.Today.Count > 0 ? (TodayPrefix, n.Today) : (TomorrowPrefix, n.Tomorrow);
+        if (events.Count == 0)
+            return NoEventsToday;
+        var tail = (events[0].Age is { } age ? $", {Age(age)}" : "") + (events.Count > 1 ? $" {MoreEvents(events.Count - 1)}" : "");
+        var title = events[0].Caption.Title;
+        var room = MaxTrayTip - prefix.Length - 1 - tail.Length;
+        if (title.Length > room)
+        {
+            var end = room - 1;
+            // Не разрезать символ из двух частей (эмодзи).
+            if (char.IsHighSurrogate(title[end - 1]))
+                end--;
+            title = title.Substring(0, end).TrimEnd() + "…";
+        }
+        return $"{prefix} {title}{tail}";
+    }
+
+    protected abstract string TodayPrefix { get; }
     protected abstract string TomorrowPrefix { get; }
     protected abstract string MoreEvents(int count);
 
@@ -128,6 +158,8 @@ public abstract class UiText
     public abstract string ThemeSystem { get; }
     public abstract string ThemeLight { get; }
     public abstract string ThemeDark { get; }
+    public abstract string Seasonal { get; }
+    public abstract string SeasonalHint { get; }
     public abstract string LanguageLabel { get; }
     public abstract string LanguageSystem { get; }
     public abstract string Done { get; }
@@ -178,6 +210,7 @@ internal sealed class RussianUiText : UiText
     public override string Days(int days) => RussianText.Days(days);
     public override string NoUpcomingEvents(int days) => $"Нет событий на ближайшие {RussianText.Days(days)}";
     public override string NoEventsToday => "Сегодня событий нет";
+    public override string NextEvent => "Следующее событие";
     public override string PeriodLabel => "Ближайшие";
     public override string PeriodTip => "Сколько дней вперёд показывать";
     public override string Ok => "ОК";
@@ -187,6 +220,7 @@ internal sealed class RussianUiText : UiText
     public override string Today => "Сегодня";
     public override string NotificationTitle => "RealHoliday — уведомление";
     public override string Close => "Закрыть";
+    protected override string TodayPrefix => "Сегодня:";
     protected override string TomorrowPrefix => "Завтра:";
     protected override string MoreEvents(int count) => $"и ещё {RussianText.Events(count)}";
 
@@ -227,6 +261,8 @@ internal sealed class RussianUiText : UiText
     public override string ThemeSystem => "Как в Windows";
     public override string ThemeLight => "Светлая";
     public override string ThemeDark => "Тёмная";
+    public override string Seasonal => "Праздничное оформление";
+    public override string SeasonalHint => "Гирлянда и снег с 20 декабря по 10 января";
     public override string LanguageLabel => "Язык";
     public override string LanguageSystem => "Как в Windows";
     public override string Done => "Готово";
@@ -268,6 +304,7 @@ internal sealed class EnglishUiText : UiText
     public override string Days(int days) => Plural(days, "day", "days");
     public override string NoUpcomingEvents(int days) => $"No events in the next {Days(days)}";
     public override string NoEventsToday => "No events today";
+    public override string NextEvent => "Next event";
     public override string PeriodLabel => "Next";
     public override string PeriodTip => "How many days ahead to show";
     public override string Ok => "OK";
@@ -277,6 +314,7 @@ internal sealed class EnglishUiText : UiText
     public override string Today => "Today";
     public override string NotificationTitle => "RealHoliday — notification";
     public override string Close => "Close";
+    protected override string TodayPrefix => "Today:";
     protected override string TomorrowPrefix => "Tomorrow:";
     protected override string MoreEvents(int count) => $"and {count} more";
 
@@ -317,6 +355,8 @@ internal sealed class EnglishUiText : UiText
     public override string ThemeSystem => "As in Windows";
     public override string ThemeLight => "Light";
     public override string ThemeDark => "Dark";
+    public override string Seasonal => "Festive decorations";
+    public override string SeasonalHint => "Lights and snow from December 20 to January 10";
     public override string LanguageLabel => "Language";
     public override string LanguageSystem => "As in Windows";
     public override string Done => "Done";

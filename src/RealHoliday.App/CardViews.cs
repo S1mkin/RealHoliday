@@ -14,16 +14,17 @@ namespace RealHoliday.App;
 internal static class CardViews
 {
     /// <param name="selectable">Текст можно выделить и скопировать; в уведомлении щелчок по нему открывает окно.</param>
-    public static Grid EventRow(Palette palette, UiText strings, ShownEvent shown, bool isToday, double fontSize, bool selectable = true)
+    public static Grid EventRow(Palette palette, UiText strings, ShownEvent shown, bool isToday, double fontSize, bool selectable = true, bool newYear = false)
     {
         var row = Columns(GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto);
-        row.Children.Add(EventIcon(palette, shown.IsAnniversary, fontSize));
+        row.Children.Add(EventIcon(palette, shown.IsAnniversary, fontSize, newYear));
 
-        FrameworkElement text = selectable
-            ? new TextBox { Style = (Style)Application.Current.FindResource(Styles.SelectableText), Text = shown.Record.Text, Foreground = palette.Text }
-            : new TextBlock { Text = shown.Record.Text, Foreground = palette.Text, TextWrapping = TextWrapping.Wrap };
-        TextElement.SetFontSize(text, fontSize);
-        text.VerticalAlignment = VerticalAlignment.Center;
+        var caption = shown.Caption;
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(RowText(caption.Title, palette.Text, fontSize, selectable));
+        // Год и пояснение — мельче и приглушённо: возраст уже есть в бейдже.
+        if (caption.Detail is { } detail)
+            text.Children.Add(RowText(detail, palette.SecondaryText, Math.Max(11, fontSize * 0.72), selectable));
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
 
@@ -36,9 +37,19 @@ internal static class CardViews
         return row;
     }
 
-    /// <summary>Круглая плашка с иконкой: годовщина или праздник.</summary>
-    private static Border EventIcon(Palette palette, bool anniversary, double fontSize)
+    private static FrameworkElement RowText(string text, Brush brush, double fontSize, bool selectable)
     {
+        FrameworkElement element = selectable
+            ? new TextBox { Style = (Style)Application.Current.FindResource(Styles.SelectableText), Text = text, Foreground = brush }
+            : new TextBlock { Text = text, Foreground = brush, TextWrapping = TextWrapping.Wrap };
+        TextElement.SetFontSize(element, fontSize);
+        return element;
+    }
+
+    /// <summary>Круглая плашка с иконкой: годовщина или праздник; в новогоднюю ночь у праздников — ёлка.</summary>
+    private static Border EventIcon(Palette palette, bool anniversary, double fontSize, bool newYear)
+    {
+        var tree = newYear && !anniversary;
         var size = Math.Round(fontSize * 1.6);
         return new Border
         {
@@ -47,9 +58,9 @@ internal static class CardViews
             CornerRadius = new CornerRadius(size / 2),
             Margin = new Thickness(0, 0, Math.Round(fontSize * 0.6), 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Background = anniversary ? palette.AnniversaryIconBackground : palette.HolidayIconBackground,
-            Child = Icon(anniversary ? EventIcons.Anniversary : EventIcons.Holiday,
-                anniversary ? palette.AnniversaryIcon : palette.HolidayIcon, size * 0.58),
+            Background = tree ? palette.TreeIconBackground : anniversary ? palette.AnniversaryIconBackground : palette.HolidayIconBackground,
+            Child = Icon(tree ? EventIcons.Tree : anniversary ? EventIcons.Anniversary : EventIcons.Holiday,
+                tree ? palette.TreeIcon : anniversary ? palette.AnniversaryIcon : palette.HolidayIcon, size * 0.58),
         };
     }
 
@@ -193,6 +204,37 @@ internal static class CardViews
         };
     }
 
+    /// <summary>Пустой период: календарь с галочкой и сообщение.</summary>
+    public static StackPanel EmptyState(Palette palette, string text, double fontSize)
+    {
+        var size = Math.Round(fontSize * 4);
+        return new StackPanel
+        {
+            Margin = new Thickness(0, 14, 0, 14),
+            Children =
+            {
+                new Border
+                {
+                    Width = size,
+                    Height = size,
+                    CornerRadius = new CornerRadius(size / 2),
+                    Background = palette.BadgeBackground,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Child = Icon(EventIcons.EmptyCalendar, palette.Accent, size * 0.52),
+                },
+                new TextBlock
+                {
+                    Text = text,
+                    FontSize = fontSize,
+                    Foreground = palette.SecondaryText,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 12, 0, 0),
+                },
+            },
+        };
+    }
+
     /// <summary>Неподвижное конфетти в правом верхнем углу карточки «Сегодня».</summary>
     private static Canvas Confetti()
     {
@@ -327,6 +369,21 @@ internal static class EventIcons
         new("M12 3.5 L14.6 8.8 L20.4 9.6 L16.2 13.7 L17.2 19.5 L12 16.8 L6.8 19.5 L7.8 13.7 L3.6 9.6 L9.4 8.8 Z"),
     ];
 
+    /// <summary>Праздник 31 декабря и 1 января: ёлка.</summary>
+    public static IReadOnlyList<IconLayer> Tree { get; } =
+    [
+        new("M12 2.5 L16.5 8.5 H14.5 L18.5 13.5 H16 L20 18.5 H4 L8 13.5 H5.5 L9.5 8.5 H7.5 Z"),
+        new("M12 18.5 V21.5"),
+    ];
+
+    /// <summary>В выбранном периоде пусто: лист календаря с галочкой.</summary>
+    public static IReadOnlyList<IconLayer> EmptyCalendar { get; } =
+    [
+        new("M5.5 5 H18.5 A2 2 0 0 1 20.5 7 V18.5 A2 2 0 0 1 18.5 20.5 H5.5 A2 2 0 0 1 3.5 18.5 V7 A2 2 0 0 1 5.5 5 Z"),
+        new("M3.5 9.5 H20.5 M8 3 V6.5 M16 3 V6.5"),
+        new("M8.8 15 L11.2 17.2 L15.4 12.8"),
+    ];
+
     /// <summary>Звёздочка для юбилея и конфетти.</summary>
     public static IReadOnlyList<IconLayer> Star { get; } =
     [
@@ -355,6 +412,12 @@ internal sealed class Palette
     public required Brush AnniversaryIcon { get; init; }
     public required Brush HolidayIconBackground { get; init; }
     public required Brush HolidayIcon { get; init; }
+    public required Brush TreeIconBackground { get; init; }
+    public required Brush TreeIcon { get; init; }
+
+    /// <summary>Снежинки поверх окна.</summary>
+    public required Brush Snow { get; init; }
+    public required Brush GarlandWire { get; init; }
 
     public required Brush BadgeBackground { get; init; }
     public required Brush BadgeText { get; init; }
@@ -414,6 +477,10 @@ internal sealed class Palette
         AnniversaryIcon = Solid("#DB2777"),
         HolidayIconBackground = Solid("#EDE9FE"),
         HolidayIcon = Solid("#7C3AED"),
+        TreeIconBackground = Solid("#DCFCE7"),
+        TreeIcon = Solid("#15803D"),
+        Snow = Solid("#8FBCEB"),
+        GarlandWire = Solid("#6B8E7B"),
         BadgeBackground = Solid("#EFF6FF"),
         BadgeText = Solid("#1D4ED8"),
         TodayBadgeBackground = Solid("#FFE4E6"),
@@ -447,6 +514,10 @@ internal sealed class Palette
         AnniversaryIcon = Solid("#F9A8D4"),
         HolidayIconBackground = Solid("#33275A"),
         HolidayIcon = Solid("#C4B5FD"),
+        TreeIconBackground = Solid("#14392A"),
+        TreeIcon = Solid("#86EFAC"),
+        Snow = Solid("#DCEBFA"),
+        GarlandWire = Solid("#5B7A6A"),
         BadgeBackground = Solid("#1E3A5F"),
         BadgeText = Solid("#BFDBFE"),
         TodayBadgeBackground = Solid("#4C1D2A"),

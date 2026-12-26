@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -18,6 +20,10 @@ namespace RealHoliday.App;
 internal sealed class MainWindow : Window
 {
     private const double LinkMinWidth = 425;
+
+    // Шестерёнка 24×24: восемь зубцов и отверстие.
+    private const string GearShape =
+        "M10.05,4.96 L10.31,2.14 A10,10 0 0 1 13.69,2.14 L13.95,4.96 A7.3,7.3 0 0 1 15.60,5.65 L17.77,3.83 A10,10 0 0 1 20.17,6.23 L18.35,8.40 A7.3,7.3 0 0 1 19.04,10.05 L21.86,10.31 A10,10 0 0 1 21.86,13.69 L19.04,13.95 A7.3,7.3 0 0 1 18.35,15.60 L20.17,17.77 A10,10 0 0 1 17.77,20.17 L15.60,18.35 A7.3,7.3 0 0 1 13.95,19.04 L13.69,21.86 A10,10 0 0 1 10.31,21.86 L10.05,19.04 A7.3,7.3 0 0 1 8.40,18.35 L6.23,20.17 A10,10 0 0 1 3.83,17.77 L5.65,15.60 A7.3,7.3 0 0 1 4.96,13.95 L2.14,13.69 A10,10 0 0 1 2.14,10.31 L4.96,10.05 A7.3,7.3 0 0 1 5.65,8.40 L3.83,6.23 A10,10 0 0 1 6.23,3.83 L8.40,5.65 A7.3,7.3 0 0 1 10.05,4.96 Z M15.2,12 A3.2,3.2 0 1 1 8.8,12 A3.2,3.2 0 1 1 15.2,12 Z";
 
     private readonly StackPanel _cards;
     private readonly Border _messagesPanel;
@@ -64,6 +70,8 @@ internal sealed class MainWindow : Window
     private IReadOnlyList<DayGroup> _groups = [];
     private Palette _palette = Palette.Light;
     private bool _dark;
+    private readonly Garland _garland = new() { Visibility = Visibility.Collapsed };
+    private readonly Snowfall _snowfall = new();
 
     public MainWindow()
     {
@@ -160,17 +168,27 @@ internal sealed class MainWindow : Window
         bottom.Margin = new Thickness(14, 10, 14, 10);
         Grid.SetColumn(ok, 1);
         bottom.Children.Add(ok);
-        // Шестерёнка — символ из Segoe UI Symbol: шрифт есть и в Windows 7.
+        var gear = new Path
+        {
+            Data = Geometry.Parse(GearShape),
+            StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round,
+        };
+        // Цвет — как у текста кнопки: меняется вместе с темой и при наведении.
+        gear.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1) });
         _settingsButton = new Button
         {
             Style = (Style)FindResource(Styles.FlatButton),
-            Content = new TextBlock { Text = "\u2699", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 18 },
-            Padding = new Thickness(8, 2, 8, 4),
+            Content = new Viewbox { Width = 20, Height = 20, Child = new Canvas { Width = 24, Height = 24, Children = { gear } } },
+            Padding = new Thickness(8, 6, 8, 6),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             ToolTip = Strings.SettingsTip,
         };
+        // Кнопка без текста: имя для программ чтения с экрана.
+        AutomationProperties.SetName(_settingsButton, Strings.SettingsTip);
+        AutomationProperties.SetAutomationId(_settingsButton, "settings");
         _settingsButton.Click += (_, _) => OpenSettings();
         bottom.Children.Add(_settingsButton);
         Grid.SetColumn(_link, 2);
@@ -186,6 +204,7 @@ internal sealed class MainWindow : Window
         };
         SmoothScroll.Attach(scroller);
 
+        DockPanel.SetDock(_garland, Dock.Top);
         DockPanel.SetDock(_periodRow, Dock.Top);
         DockPanel.SetDock(_bottomPanel, Dock.Bottom);
         // Предупреждения вне прокрутки: длинный список не должен их прятать.
@@ -194,6 +213,7 @@ internal sealed class MainWindow : Window
         {
             Children =
             {
+                _garland,
                 _periodRow,
                 _bottomPanel,
                 _messagesPanel,
@@ -202,7 +222,15 @@ internal sealed class MainWindow : Window
         };
         // Ширина клиентской области, как в legacy: узкое окно прячет ссылку.
         root.SizeChanged += (_, e) => _link.Visibility = e.NewSize.Width >= LinkMinWidth ? Visibility.Visible : Visibility.Collapsed;
-        Content = root;
+        // Снег — поверх списка; щелчки проходят сквозь него.
+        Content = new Grid { Children = { root, _snowfall } };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && IsNewYear)
+                StartSnow();
+            else
+                _snowfall.Stop();
+        };
 
         _notifyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _notifyTimer.Tick += (_, _) =>
@@ -278,16 +306,15 @@ internal sealed class MainWindow : Window
             return;
         // За ночь файлы событий могли измениться.
         Reload();
-        var notification = DailyNotification.Build(_events, _shownDate, _onlyToday);
-        if (!notification.IsEmpty)
-            ShowNotification(notification);
+        if (!Day.IsEmpty)
+            ShowNotification(Day);
     }
 
     /// <summary>Показывает уведомление на сегодня сейчас, даже если событий нет (пункт меню трея).</summary>
     public void ShowNotificationNow()
     {
         Reload();
-        ShowNotification(DailyNotification.Build(_events, _shownDate, _onlyToday));
+        ShowNotification(Day);
     }
 
     private void ShowNotification(DailyNotification notification)
@@ -303,9 +330,40 @@ internal sealed class MainWindow : Window
         window.Show();
     }
 
+    /// <summary>События на сегодня и завтра: для значка в трее.</summary>
+    public DailyNotification Day { get; private set; } = new(default, [], []);
+
+    /// <summary>Файлы перечитаны, наступил новый день или сменился язык.</summary>
+    public event Action? EventsReloaded;
+
+    /// <summary>Сейчас действует новогоднее оформление (docs/SPEC.md, 4.8).</summary>
+    private bool IsNewYear => _settings.Seasonal && Season.IsNewYear(_shownDate);
+
+    // Размер окна известен только после разметки.
+    private void StartSnow() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (IsVisible && IsNewYear)
+                _snowfall.Start(_palette.Snow);
+        }));
+
+    public void SetSeasonal(bool value)
+    {
+        Save(_settings with { Seasonal = value });
+        ApplySeason();
+        RenderCards();
+        if (IsNewYear)
+            StartSnow();
+        else
+            _snowfall.Stop();
+    }
+
+    private void ApplySeason() => _garland.Visibility = IsNewYear ? Visibility.Visible : Visibility.Collapsed;
+
     private void Reload()
     {
         _shownDate = Today;
+        ApplySeason();
         Title = Strings.WindowTitle(_shownDate);
         var load = new HolidayLoader(new PhysicalFileReader()).Load(AppDomain.CurrentDomain.BaseDirectory);
         _onlyToday = load.ShowOnlyToday;
@@ -315,7 +373,9 @@ internal sealed class MainWindow : Window
         _groups = UpcomingEvents.Select(load.Events, _shownDate, _onlyToday, _settings.Days);
         _messages.Text = string.Join("\n", load.Messages.Select(Strings.Format));
         _messagesPanel.Visibility = load.Messages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Day = DailyNotification.Build(_events, _shownDate, _onlyToday);
         RenderCards();
+        EventsReloaded?.Invoke();
     }
 
     /// <summary>Тема Windows могла смениться (Параметры → Персонализация → Цвета).</summary>
@@ -391,6 +451,7 @@ internal sealed class MainWindow : Window
         _okButton.ToolTip = Strings.OkTip;
         _link.ToolTip = Strings.LinkTip;
         _settingsButton.ToolTip = Strings.SettingsTip;
+        AutomationProperties.SetName(_settingsButton, Strings.SettingsTip);
         Reload();
         LanguageChanged?.Invoke();
     }
@@ -425,6 +486,7 @@ internal sealed class MainWindow : Window
         _bottomPanel.BorderBrush = _palette.CardBorder;
         _messagesPanel.Background = _palette.WarningBackground;
         _messages.Foreground = _palette.WarningText;
+        _garland.Wire = _palette.GarlandWire;
         ApplyLinkColors();
         _periodLabel.Foreground = _palette.SecondaryText;
         _okShadow.Background = _palette.ButtonBackground;
@@ -437,15 +499,19 @@ internal sealed class MainWindow : Window
         if (_groups.Count == 0)
         {
             _cards.Children.Add(CardViews.Card(_palette, isToday: false,
-                new TextBlock
+                CardViews.EmptyState(_palette, _onlyToday ? Strings.NoEventsToday : Strings.NoUpcomingEvents(_settings.Days), _settings.FontSize)));
+            // В режиме «только сегодня» будущие события не показываются нигде.
+            if (!_onlyToday && UpcomingEvents.Next(_events, _shownDate, _settings.Days) is { } next)
+            {
+                CardViews.Add(_cards, 14, new TextBlock
                 {
-                    Text = _onlyToday ? Strings.NoEventsToday : Strings.NoUpcomingEvents(_settings.Days),
-                    FontSize = _settings.FontSize,
+                    Text = Strings.NextEvent,
+                    FontSize = Math.Max(11, _settings.FontSize * 0.8),
                     Foreground = _palette.SecondaryText,
-                    TextAlignment = TextAlignment.Center,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 12, 0, 12),
-                }));
+                    Margin = new Thickness(4, 0, 0, 0),
+                });
+                CardViews.Add(_cards, 6, DayCard(next));
+            }
             return;
         }
         foreach (var group in _groups)
@@ -455,9 +521,10 @@ internal sealed class MainWindow : Window
     private Border DayCard(DayGroup group)
     {
         var isToday = group.Offset == 0;
+        var newYear = IsNewYear && group.Date is ({ Month: 12, Day: 31 } or { Month: 1, Day: 1 });
         var content = CardViews.Stack(6, CardViews.DayHeader(_palette, Strings, group.Date, group.Offset, _settings.FontSize));
         foreach (var shown in group.Events)
-            CardViews.Add(content, 6, CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize));
+            CardViews.Add(content, 6, CardViews.EventRow(_palette, Strings, shown, isToday, _settings.FontSize, newYear: newYear));
         return CardViews.Card(_palette, isToday, content);
     }
 

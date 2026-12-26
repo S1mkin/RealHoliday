@@ -11,9 +11,12 @@ internal sealed class Tray : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly System.Drawing.Icon _image;
+    private readonly System.Drawing.Icon _imageToday;
+    private readonly MainWindow _window;
 
     public Tray(MainWindow window)
     {
+        _window = window;
         var fontItems = new List<(Forms.MenuItem Item, int Size)>();
         var fontMenu = new Forms.MenuItem();
         for (var i = 0; i < WindowSettings.FontPresets.Count; i++)
@@ -71,6 +74,15 @@ internal sealed class Tray : IDisposable
         };
 
         _image = Native.LoadSmallAppIcon();
+        try
+        {
+            _imageToday = Native.WithDot(_image);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or ArgumentException)
+        {
+            // GDI+ не смог нарисовать точку: значок остаётся обычным, программа работает.
+            _imageToday = _image;
+        }
         _icon = new Forms.NotifyIcon
         {
             Icon = _image,
@@ -83,13 +95,25 @@ internal sealed class Tray : IDisposable
             if (e.Button == Forms.MouseButtons.Left)
                 window.ShowFromTray();
         };
+        Update();
+        window.EventsReloaded += Update;
+    }
+
+    /// <summary>Точка на значке — сегодня есть события; подсказка называет их.</summary>
+    private void Update()
+    {
+        var day = _window.Day;
+        _icon.Icon = day.Today.Count > 0 ? _imageToday : _image;
+        _icon.Text = _window.Strings.TrayTip(day);
     }
 
     public void Dispose()
     {
+        _window.EventsReloaded -= Update;
         // Без этого значок остаётся в трее до наведения мыши.
         _icon.Visible = false;
         _icon.Dispose();
         _image.Dispose();
+        _imageToday.Dispose();
     }
 }

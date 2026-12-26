@@ -10,6 +10,9 @@ public sealed record ShownEvent(EventRecord Record, int? Age)
     /// </summary>
     public bool IsAnniversary => Age is not null;
 
+    /// <summary>Крупная строка и подпись под ней.</summary>
+    public EventCaption Caption => EventCaption.For(Record);
+
     /// <summary>Круглая дата — выделяется золотым бейджем.</summary>
     public bool IsJubilee => Age is { } age && Jubilee.Is(age);
 }
@@ -53,6 +56,23 @@ public static class UpcomingEvents
                 groups.Add(new DayGroup(date, offset, shown));
         }
         return groups;
+    }
+
+    /// <summary>
+    /// Ближайшая дата с событиями после показанного периода, не дальше года вперёд; null, если событий нет.
+    /// Нужна пустому окну: видно, что программа работает и когда ждать следующее событие.
+    /// </summary>
+    public static DayGroup? Next(IEnumerable<EventRecord> records, DateOnly today, int days)
+    {
+        var list = records as IReadOnlyList<EventRecord> ?? records.ToList();
+        for (var offset = days + 1; offset <= 366; offset++)
+        {
+            var date = today.AddDays(offset);
+            var shown = list.Where(r => FallsOn(r, date)).Select(r => new ShownEvent(r, AgeOn(r, date))).ToList();
+            if (shown.Count > 0)
+                return new DayGroup(date, offset, shown);
+        }
+        return null;
     }
 
     internal static bool FallsOn(EventRecord record, DateOnly date)

@@ -400,6 +400,11 @@ internal sealed class SettingsWindow : Window
         track.SetResourceReference(Border.BackgroundProperty, "Rh.Window");
         body.Children.Add(Row(Label(Strings.Theme), track, divider: true));
 
+        var seasonal = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        seasonal.Children.Add(Label(Strings.Seasonal));
+        seasonal.Children.Add(Secondary(Strings.SeasonalHint, new Thickness(0)));
+        body.Children.Add(Row(seasonal, Toggle(_main.Settings.Seasonal, _main.SetSeasonal), divider: true));
+
         var languages = new List<KeyValuePair<string?, string>> { new(null, Strings.LanguageSystem) };
         languages.AddRange(UiText.Languages.Select(l => new KeyValuePair<string?, string>(l.Key, l.Value)));
         var language = new ComboBox

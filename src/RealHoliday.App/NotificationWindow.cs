@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using RealHoliday.Core;
 using Forms = System.Windows.Forms;
@@ -16,7 +17,14 @@ internal sealed class NotificationWindow : Window
     private const double EventFontSize = 14;
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(15);
 
+    // Прозрачное поле под карточкой: из него она выезжает. Вместе с полем до края экрана — ScreenMargin.
+    private const double SlideDistance = ScreenMargin;
+    private static readonly TimeSpan ShowTime = TimeSpan.FromMilliseconds(280);
+    private static readonly TimeSpan HideTime = TimeSpan.FromMilliseconds(220);
+
     private readonly DispatcherTimer _closeTimer;
+    private bool _closed;
+    private bool _fading;
 
     public NotificationWindow(DailyNotification notification, UiText strings, Palette palette, Action open)
     {
@@ -37,21 +45,31 @@ internal sealed class NotificationWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         var hasToday = notification.Today.Count > 0;
-        Content = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette), decorate: false);
+        var card = CardViews.Card(palette, hasToday, BuildContent(notification, strings, palette), decorate: false);
+        card.Margin = new Thickness(0, 0, 0, SlideDistance);
+        Content = card;
 
         _closeTimer = new DispatcherTimer { Interval = Lifetime };
         _closeTimer.Tick += (_, _) =>
         {
             _closeTimer.Stop();
-            Close();
+            FadeOut();
         };
         // Пока указатель над уведомлением, оно не исчезает. После закрытия таймер не перезапускается:
         // иначе он держал бы закрытое окно в памяти.
-        var closed = false;
-        MouseEnter += (_, _) => _closeTimer.Stop();
+        MouseEnter += (_, _) =>
+        {
+            _closeTimer.Stop();
+            // Указатель успел навестись на исчезающее уведомление: возвращаем его.
+            if (_fading)
+            {
+                _fading = false;
+                BeginAnimation(OpacityProperty, null);
+            }
+        };
         MouseLeave += (_, _) =>
         {
-            if (!closed)
+            if (!_closed)
                 _closeTimer.Start();
         };
         MouseLeftButtonUp += (_, e) =>
@@ -60,14 +78,49 @@ internal sealed class NotificationWindow : Window
             Close();
             open();
         };
-        SourceInitialized += (_, _) => _closeTimer.Start();
+        SourceInitialized += (_, _) =>
+        {
+            _closeTimer.Start();
+            SlideIn(card);
+        };
         // Высота известна только после разметки содержимого: угол пересчитывается при каждом изменении размера.
         SizeChanged += (_, _) => PlaceInCorner();
         Closed += (_, _) =>
         {
-            closed = true;
+            _closed = true;
             _closeTimer.Stop();
         };
+    }
+
+    /// <summary>Карточка выезжает снизу и проявляется; если анимация выключена в Windows, появляется сразу.</summary>
+    private void SlideIn(Border card)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+            return;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var shift = new TranslateTransform();
+        card.RenderTransform = shift;
+        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(SlideDistance, 0, ShowTime) { EasingFunction = ease });
+        // Stop: после появления действует обычная непрозрачность окна.
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, ShowTime) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+    }
+
+    private void FadeOut()
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            Close();
+            return;
+        }
+        _fading = true;
+        var fade = new DoubleAnimation(1, 0, HideTime);
+        fade.Completed += (_, _) =>
+        {
+            // Исчезание отменили наведением или уведомление уже закрыли щелчком.
+            if (_fading && !_closed)
+                Close();
+        };
+        BeginAnimation(OpacityProperty, fade);
     }
 
     private UIElement BuildContent(DailyNotification notification, UiText strings, Palette palette)
@@ -150,7 +203,8 @@ internal sealed class NotificationWindow : Window
         if (hwnd == IntPtr.Zero || Forms.Screen.PrimaryScreen is not { } screen || !Native.GetWindowRect(hwnd, out var rect))
             return;
         var area = screen.WorkingArea;
+        // Отступ снизу уже внутри окна — поле под карточкой (SlideDistance).
         var margin = (int)(ScreenMargin * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        Native.MoveTo(hwnd, area.Right - rect.Width - margin, area.Bottom - rect.Height - margin);
+        Native.MoveTo(hwnd, area.Right - rect.Width - margin, area.Bottom - rect.Height);
     }
 }

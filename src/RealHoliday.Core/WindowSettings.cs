@@ -6,8 +6,9 @@ namespace RealHoliday.Core;
 /// <param name="NotifyAt">Время утреннего уведомления в минутах от полуночи (по умолчанию 9:00).</param>
 /// <param name="Language">Язык интерфейса («ru», «en»); null — как в системе.</param>
 /// <param name="Theme">Тема: «light» или «dark»; null — как в Windows.</param>
+/// <param name="Seasonal">Праздничное оформление окна (docs/SPEC.md, 4.8).</param>
 public sealed record WindowSettings(int? Left, int? Top, double? Width, double? Height, int FontSize, int Days = UpcomingEvents.DefaultDays,
-    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt, string? Language = null, string? Theme = null)
+    bool Notifications = true, int NotifyAt = WindowSettings.DefaultNotifyAt, string? Language = null, string? Theme = null, bool Seasonal = true)
 {
     public const int DefaultNotifyAt = 9 * 60;
     public const int DefaultFontSize = 16;
@@ -53,7 +54,8 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             Get<bool>(root, "notifications") ?? true,
             ParseTime(root.TryGetValue("notifyAt", out var at) ? at as string : null) ?? DefaultNotifyAt,
             ValidLanguage(root.TryGetValue("language", out var lang) ? lang as string : null),
-            ValidTheme(root.TryGetValue("theme", out var theme) ? theme as string : null));
+            ValidTheme(root.TryGetValue("theme", out var theme) ? theme as string : null),
+            Get<bool>(root, "seasonal") ?? true);
     }
 
     public string ToJson()
@@ -69,6 +71,7 @@ public sealed record WindowSettings(int? Left, int? Top, double? Width, double? 
             .String("notifyAt", FormatTime(NotifyAt));
         if (Language is { } language) json.String("language", language);
         if (Theme is { } theme) json.String("theme", theme);
+        if (!Seasonal) json.Bool("seasonal", false);
         return json.ToString();
     }
 
